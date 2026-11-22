@@ -12,6 +12,8 @@ local LocalPlayer = Players.LocalPlayer
 -- ✅ TABELA CONFIG
 local Config = {
     Enabled = false, AimPart = "Neck", FOV = 25, FOV_Sticky = 45, MaxDistance = 100,
+    FOVShape = "ROUND", FOVWidth = 50, FOVHeight = 50, HideFOVs = false,
+    TracerEnabled = false, TracerMaxDistance = 500,
     Smoothness = 0.15, Prediction = 0.08, Locked = false, IgnoreTeam = true,
     IgnoreWalls = false, ShowHealth = false, CameraForce = false, CameraOffsetRight = 2.5,
     LockScreenEnabled = false, LockScreenFixed = false, AutoPromptEnabled = false,
@@ -193,9 +195,10 @@ ScreenGui.Parent = GetGuiParent()
 local FovCircle = Instance.new("Frame", ScreenGui)
 FovCircle.BackgroundTransparency = 1
 FovCircle.BorderSizePixel = 0
-FovCircle.Visible = Config.Enabled
+FovCircle.Visible = Config.Enabled and (not Config.HideFOVs)
 FovCircle.ZIndex = 999
-Instance.new("UICorner", FovCircle).CornerRadius = UDim.new(1, 0)
+local FovCorner = Instance.new("UICorner", FovCircle)
+FovCorner.CornerRadius = UDim.new(1, 0)
 local FS = Instance.new("UIStroke", FovCircle)
 FS.Thickness = 2
 FS.Color = Color3.fromRGB(255, 0, 0)
@@ -203,7 +206,7 @@ FS.Color = Color3.fromRGB(255, 0, 0)
 local StickyCircle = Instance.new("Frame", ScreenGui)
 StickyCircle.BackgroundTransparency = 1
 StickyCircle.BorderSizePixel = 0
-StickyCircle.Visible = Config.Enabled
+StickyCircle.Visible = Config.Enabled and (not Config.HideFOVs)
 StickyCircle.ZIndex = 998
 Instance.new("UICorner", StickyCircle).CornerRadius = UDim.new(1, 0)
 local SS = Instance.new("UIStroke", StickyCircle)
@@ -212,10 +215,22 @@ SS.Color = Color3.fromRGB(135, 206, 235)
 SS.Transparency = 0.5
 
 local function UpdateFovVisuals()
-    FovCircle.Size = UDim2.new(0, Config.FOV * 2, 0, Config.FOV * 2)
-    FovCircle.Position = UDim2.new(0.5, -Config.FOV, 0.5, -Config.FOV)
+    if Config.FOVShape == "SQUARE" then
+        local w = math.max(10, tonumber(Config.FOVWidth) or 50)
+        local h = math.max(10, tonumber(Config.FOVHeight) or 50)
+        FovCorner.CornerRadius = UDim.new(0, 0)
+        FovCircle.Size = UDim2.new(0, w * 2, 0, h * 2)
+        FovCircle.Position = UDim2.new(0.5, -w, 0.5, -h)
+    else
+        FovCorner.CornerRadius = UDim.new(1, 0)
+        FovCircle.Size = UDim2.new(0, Config.FOV * 2, 0, Config.FOV * 2)
+        FovCircle.Position = UDim2.new(0.5, -Config.FOV, 0.5, -Config.FOV)
+    end
     StickyCircle.Size = UDim2.new(0, Config.FOV_Sticky * 2, 0, Config.FOV_Sticky * 2)
     StickyCircle.Position = UDim2.new(0.5, -Config.FOV_Sticky, 0.5, -Config.FOV_Sticky)
+    local showFov = Config.Enabled and (not Config.HideFOVs)
+    FovCircle.Visible = showFov
+    StickyCircle.Visible = showFov
 end
 UpdateFovVisuals()
 
@@ -251,7 +266,7 @@ ContentScroll.Position = UDim2.new(0, 0, 0, 30)
 ContentScroll.BackgroundTransparency = 1
 ContentScroll.BorderSizePixel = 0
 ContentScroll.ScrollBarThickness = 6
-ContentScroll.CanvasSize = UDim2.new(0, 0, 0, 1350)
+ContentScroll.CanvasSize = UDim2.new(0, 0, 0, 1600)
 
 local AimToggle = Instance.new("TextButton", ContentScroll)
 AimToggle.Size = UDim2.new(0, 200, 0, 35)
@@ -304,29 +319,34 @@ local function MakeBtn(text, y, color)
     return b
 end
 
-local PartBtn = MakeBtn("PARTE: " .. Config.AimPart, 255)
-local TeamBtn = MakeBtn("IGNORAR AMIGOS/EQUIPE: " .. (Config.IgnoreTeam and "ON" or "OFF"), 295, Config.IgnoreTeam and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-local WallBtn = MakeBtn("NÃO ATRAVESSAR PAREDES: " .. (Config.IgnoreWalls and "ON" or "OFF"), 335, Config.IgnoreWalls and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-local HealthBtn = MakeBtn("MOSTRAR VIDA: " .. (Config.ShowHealth and "ON" or "OFF"), 375, Config.ShowHealth and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-local FriendListBtn = MakeBtn("LISTA DE AMIGOS/INIMIGOS", 415, Color3.fromRGB(150, 50, 200))
-local CameraBtn = MakeBtn("SAIR DA 1ª PESSOA: OFF", 455)
-local RaiseCamBtn = MakeBtn("LEVANTAR CÂMERA: OFF", 495, Color3.fromRGB(200, 50, 50))
-MakeLabel("Subir Câmera:", 535) local RaiseAmountBox = MakeBox(535, Config.CameraRaiseOffset)
-MakeLabel("Dist. Direita:", 575) local OffsetBox = MakeBox(575, Config.CameraOffsetRight)
-MakeLabel("Câmera ↑perto:", 615, 130) local CameraDistBox = MakeBox(615, Config.CameraDistance)
-local CameraLockBtn = MakeBtn("TRAVAR CÂMERA: OFF", 655, Color3.fromRGB(200, 50, 50))
-local ScreenLockMenuBtn = MakeBtn("CADEADO TELA: OFF", 695)
-local ScreenLockFixedBtn = MakeBtn("TRAVAR CADEADO TELA: OFF", 735)
-local AutoPromptMenuBtn = MakeBtn("AUTO PROMPT: OFF", 775)
-local AutoPromptFixedBtn = MakeBtn("TRAVAR AUTO PROMPT: OFF", 815)
-local ESPAllBtn = MakeBtn("ESP EM TODOS: OFF", 855, Color3.fromRGB(200, 50, 50))
-local FriendMarkerBtn = MakeBtn("LETRA A AMIGO: ON", 895, Color3.fromRGB(50, 200, 50))
-local KillCounterBtn = MakeBtn("CONTADOR MORTES: ON", 935, Color3.fromRGB(50, 200, 50))
+local FovShapeBtn = MakeBtn("FORMATO FOV: " .. (Config.FOVShape == "SQUARE" and "QUADRADO" or "REDONDO"), 255, Config.FOVShape == "SQUARE" and Color3.fromRGB(180, 90, 20) or Color3.fromRGB(50, 50, 50))
+local HideFovBtn = MakeBtn("ESCONDER FOVs: " .. (Config.HideFOVs and "ON" or "OFF"), 295, Config.HideFOVs and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+MakeLabel("FOV Largura (Lados):", 335, 115) local FovWidthBox = MakeBox(335, Config.FOVWidth)
+MakeLabel("FOV Altura (Cima/Baixo):", 375, 115) local FovHeightBox = MakeBox(375, Config.FOVHeight)
 
-local SizeBoostBtn = MakeBtn("AUMENTAR TAMANHO: OFF", 975, Color3.fromRGB(200, 50, 50))
+local PartBtn = MakeBtn("PARTE: " .. Config.AimPart, 415)
+local TeamBtn = MakeBtn("IGNORAR AMIGOS/EQUIPE: " .. (Config.IgnoreTeam and "ON" or "OFF"), 455, Config.IgnoreTeam and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+local WallBtn = MakeBtn("NÃO ATRAVESSAR PAREDES: " .. (Config.IgnoreWalls and "ON" or "OFF"), 495, Config.IgnoreWalls and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+local HealthBtn = MakeBtn("MOSTRAR VIDA: " .. (Config.ShowHealth and "ON" or "OFF"), 535, Config.ShowHealth and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+local FriendListBtn = MakeBtn("LISTA DE AMIGOS/INIMIGOS", 575, Color3.fromRGB(150, 50, 200))
+local CameraBtn = MakeBtn("SAIR DA 1ª PESSOA: OFF", 615)
+local RaiseCamBtn = MakeBtn("LEVANTAR CÂMERA: OFF", 655, Color3.fromRGB(200, 50, 50))
+MakeLabel("Subir Câmera:", 695) local RaiseAmountBox = MakeBox(695, Config.CameraRaiseOffset)
+MakeLabel("Dist. Direita:", 735) local OffsetBox = MakeBox(735, Config.CameraOffsetRight)
+MakeLabel("Câmera ↑perto:", 775, 130) local CameraDistBox = MakeBox(775, Config.CameraDistance)
+local CameraLockBtn = MakeBtn("TRAVAR CÂMERA: OFF", 815, Color3.fromRGB(200, 50, 50))
+local ScreenLockMenuBtn = MakeBtn("CADEADO TELA: OFF", 855)
+local ScreenLockFixedBtn = MakeBtn("TRAVAR CADEADO TELA: OFF", 895)
+local AutoPromptMenuBtn = MakeBtn("AUTO PROMPT: OFF", 935)
+local AutoPromptFixedBtn = MakeBtn("TRAVAR AUTO PROMPT: OFF", 975)
+local ESPAllBtn = MakeBtn("ESP EM TODOS: OFF", 1015, Color3.fromRGB(200, 50, 50))
+local FriendMarkerBtn = MakeBtn("LETRA A AMIGO: ON", 1055, Color3.fromRGB(50, 200, 50))
+local KillCounterBtn = MakeBtn("CONTADOR MORTES: ON", 1095, Color3.fromRGB(50, 200, 50))
+
+local SizeBoostBtn = MakeBtn("AUMENTAR TAMANHO: OFF", 1135, Color3.fromRGB(200, 50, 50))
 local SizeRow = Instance.new("Frame", ContentScroll)
 SizeRow.Size = UDim2.new(0, 200, 0, 35)
-SizeRow.Position = UDim2.new(0.5, -100, 0, 1015)
+SizeRow.Position = UDim2.new(0.5, -100, 0, 1175)
 SizeRow.BackgroundTransparency = 1
 
 local SizeMinus = Instance.new("TextButton", SizeRow)
@@ -358,20 +378,23 @@ SizePlus.Font = Enum.Font.SourceSansBold
 SizePlus.TextSize = 12
 Instance.new("UICorner", SizePlus).CornerRadius = UDim.new(0, 4)
 
-local DamageDetectBtn = MakeBtn("DETECTAR TIRO TOMADO: ON", 1055, Color3.fromRGB(50, 200, 50))
-MakeLabel("Tempo Rastreio:", 1095, 130) local DamageTimeBox = MakeBox(1095, Config.DamageThreatTime)
-MakeLabel("Hole.Rad:", 1135, 60) local HoleRadBox = MakeBox(1135, Config.BulletHoleRadius)
-HoleRadBox.Position = UDim2.new(0, 80, 0, 1135)
-MakeLabel("Hole.Shooter:", 1135, 90) local HoleShooterBox = MakeBox(1135, Config.BulletHoleShooterDist)
-HoleShooterBox.Position = UDim2.new(0, 170, 0, 1135)
-MakeLabel("Snd.Rad:", 1175, 60) local SndRadBox = MakeBox(1175, Config.SoundRadius)
-SndRadBox.Position = UDim2.new(0, 80, 0, 1175)
-MakeLabel("Snd.Shooter:", 1175, 90) local SndShooterBox = MakeBox(1175, Config.SoundShooterDist)
-SndShooterBox.Position = UDim2.new(0, 170, 0, 1175)
+local DamageDetectBtn = MakeBtn("DETECTAR TIRO TOMADO: ON", 1215, Color3.fromRGB(50, 200, 50))
+MakeLabel("Tempo Rastreio:", 1255, 130) local DamageTimeBox = MakeBox(1255, Config.DamageThreatTime)
+MakeLabel("Hole.Rad:", 1295, 60) local HoleRadBox = MakeBox(1295, Config.BulletHoleRadius)
+HoleRadBox.Position = UDim2.new(0, 80, 0, 1295)
+MakeLabel("Hole.Shooter:", 1295, 90) local HoleShooterBox = MakeBox(1295, Config.BulletHoleShooterDist)
+HoleShooterBox.Position = UDim2.new(0, 170, 0, 1295)
+MakeLabel("Snd.Rad:", 1335, 60) local SndRadBox = MakeBox(1335, Config.SoundRadius)
+SndRadBox.Position = UDim2.new(0, 80, 0, 1335)
+MakeLabel("Snd.Shooter:", 1335, 90) local SndShooterBox = MakeBox(1335, Config.SoundShooterDist)
+SndShooterBox.Position = UDim2.new(0, 170, 0, 1335)
 
-local ArmedLockBtn = MakeBtn("TRAVAR SÓ ARMADOS: OFF", 1215, Color3.fromRGB(200, 50, 50))
-local ArmedLabelBtn = MakeBtn("MOSTRAR 'ARMADO': ON", 1255, Color3.fromRGB(50, 200, 50))
-MakeLabel("Tempo Retorno (s):", 1295, 130) local ReleaseTimeBox = MakeBox(1295, Config.ManualReleaseTime)
+local ArmedLockBtn = MakeBtn("TRAVAR SÓ ARMADOS: OFF", 1375, Color3.fromRGB(200, 50, 50))
+local ArmedLabelBtn = MakeBtn("MOSTRAR 'ARMADO': ON", 1415, Color3.fromRGB(50, 200, 50))
+MakeLabel("Tempo Retorno (s):", 1455, 130) local ReleaseTimeBox = MakeBox(1455, Config.ManualReleaseTime)
+
+local TracerBtn = MakeBtn("LINHAS NOS PÉS: " .. (Config.TracerEnabled and "ON" or "OFF"), 1495, Config.TracerEnabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+MakeLabel("Dist. Linha:", 1535, 130) local TracerDistBox = MakeBox(1535, Config.TracerMaxDistance)
 
 -- ======================================================
 -- BOTÕES FLUTUANTES CADEADO / AUTO PROMPT
@@ -544,18 +567,118 @@ local function stopCameraForce()
 end
 
 -- ======================================================
+-- LINHAS NOS PÉS (TRACERS BRANCOS E GROSSOS)
+-- ======================================================
+local TracerFolder = Instance.new("Folder")
+TracerFolder.Name = "FeetTracersFolder"
+TracerFolder.Parent = workspace
+
+local TracerLines = {}
+
+local function RemoveTracer(player)
+    local line = TracerLines[player]
+    if line then
+        pcall(function() line:Destroy() end)
+        TracerLines[player] = nil
+    end
+end
+
+local function ClearAllTracers()
+    for p in pairs(TracerLines) do
+        RemoveTracer(p)
+    end
+end
+
+local function GetOrCreateTracer(player)
+    local line = TracerLines[player]
+    if line and line.Parent then return line end
+    local part = Instance.new("Part")
+    part.Name = "Tracer_" .. tostring(player.UserId)
+    part.Material = Enum.Material.Neon
+    part.Color = Color3.fromRGB(255, 255, 255)
+    part.Anchored = true
+    part.CanCollide = false
+    part.CanTouch = false
+    part.CanQuery = false
+    part.CastShadow = false
+    part.Transparency = 0
+    part.Size = Vector3.new(0.22, 0.22, 1)
+    part.Parent = TracerFolder
+    TracerLines[player] = part
+    return part
+end
+
+local function GetFeetPosition(char)
+    if not char then return nil end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hrp then
+        local drop = (hum and hum.HipHeight and hum.HipHeight > 0) and (hum.HipHeight + 1.2) or 3.0
+        return hrp.Position - Vector3.new(0, drop, 0)
+    end
+    local foot = char:FindFirstChild("LeftFoot") or char:FindFirstChild("RightFoot") or char:FindFirstChild("Left Leg") or char:FindFirstChild("Right Leg")
+    if foot and foot:IsA("BasePart") then
+        return foot.Position - Vector3.new(0, foot.Size.Y * 0.5, 0)
+    end
+    return nil
+end
+
+local function UpdateFeetTracers()
+    if not Config.TracerEnabled or RobloxMenuOpen then
+        if next(TracerLines) then ClearAllTracers() end
+        return
+    end
+
+    local myChar = LocalPlayer.Character
+    local myFeet = GetFeetPosition(myChar)
+    if not myFeet then
+        if next(TracerLines) then ClearAllTracers() end
+        return
+    end
+
+    local maxDist = tonumber(Config.TracerMaxDistance) or 500
+    local activePlayers = {}
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            local char = p.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local theirFeet = GetFeetPosition(char)
+            local isFriend = IsRobloxFriend(p)
+            local inSafe = IsInSafeZone(p)
+
+            if char and hum and hum.Health > 0 and theirFeet and not isFriend and not inSafe then
+                local dist = (theirFeet - myFeet).Magnitude
+                if dist <= maxDist and dist > 0.05 then
+                    activePlayers[p] = true
+                    local line = GetOrCreateTracer(p)
+                    line.Size = Vector3.new(0.22, 0.22, dist)
+                    line.CFrame = CFrame.lookAt(myFeet, theirFeet) * CFrame.new(0, 0, -dist * 0.5)
+                    line.Color = Color3.fromRGB(255, 255, 255)
+                    line.Material = Enum.Material.Neon
+                    line.Transparency = 0
+                else
+                    RemoveTracer(p)
+                end
+            else
+                RemoveTracer(p)
+            end
+        end
+    end
+
+    for p in pairs(TracerLines) do
+        if not activePlayers[p] then
+            RemoveTracer(p)
+        end
+    end
+end
+
+-- ======================================================
 -- BARRA VIDA / KILL / ESP / AMIGOS
 -- ======================================================
 local HealthBars = {}
 local HealthVisibilityCache = {}
 local HEALTH_VIS_TTL = 0.1
-
-local function GetExcludeInstances(targetChar)
-    local list = { ScreenGui }
-    if LocalPlayer.Character then table.insert(list, LocalPlayer.Character) end
-    if targetChar then table.insert(list, targetChar) end
-    return list
-end
 
 local function IsPointVisible(origin, targetPos, targetChar)
     if not origin or not targetPos then return false end
@@ -564,10 +687,20 @@ local function IsPointVisible(origin, targetPos, targetChar)
     if dist <= 0.05 then return true end
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
-    rp.FilterDescendantsInstances = GetExcludeInstances(targetChar)
+    local ignoreList = {}
+    if LocalPlayer.Character then table.insert(ignoreList, LocalPlayer.Character) end
+    if targetChar then table.insert(ignoreList, targetChar) end
+    rp.FilterDescendantsInstances = ignoreList
     rp.IgnoreWater = true
     local result = workspace:Raycast(origin, dir, rp)
-    return result == nil
+    if not result then return true end
+    local hit = result.Instance
+    if hit and hit:IsA("BasePart") then
+        if hit.CanCollide == false and hit.Transparency >= 0.8 then
+            return true
+        end
+    end
+    return false
 end
 
 local function IsHeadVisible(player)
@@ -1067,13 +1200,7 @@ local function IsPlayerClearlyVisible(p)
     if head then table.insert(candidates, head.Position) end
     if aimPart then table.insert(candidates, aimPart.Position) end
     if torso then table.insert(candidates, torso.Position) end
-    if root then
-        table.insert(candidates, root.Position)
-        table.insert(candidates, root.Position + root.CFrame.RightVector * 0.9)
-        table.insert(candidates, root.Position - root.CFrame.RightVector * 0.9)
-    end
-
-    if #candidates == 0 then return false end
+    if root then table.insert(candidates, root.Position) end
 
     for _, pos in ipairs(candidates) do
         if IsPointVisible(camPos, pos, char) then
@@ -1150,7 +1277,16 @@ local function GetScreenDistanceToPlayer(p)
     local sp, on = Camera:WorldToViewportPoint(part.Position)
     if not on then return math.huge, false end
     local c = Camera.ViewportSize / 2
-    return (Vector2.new(sp.X, sp.Y) - Vector2.new(c.X, c.Y)).Magnitude, true
+    local dx = math.abs(sp.X - c.X)
+    local dy = math.abs(sp.Y - c.Y)
+    if Config.FOVShape == "SQUARE" then
+        local hw = math.max(10, tonumber(Config.FOVWidth) or 50)
+        local hh = math.max(10, tonumber(Config.FOVHeight) or 50)
+        local inside = (dx <= hw and dy <= hh)
+        local score = math.max(dx / hw, dy / hh) * 50
+        return inside and score or (math.huge), inside
+    end
+    return Vector2.new(sp.X - c.X, sp.Y - c.Y).Magnitude, true
 end
 
 -- ======================================================
@@ -1534,6 +1670,12 @@ end
 function UpdateVisuals()
     AimToggle.BackgroundColor3 = Config.Enabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
     AimToggle.Text = Config.Enabled and "AIM: ON" or "AIM: OFF"
+    FovShapeBtn.BackgroundColor3 = Config.FOVShape == "SQUARE" and Color3.fromRGB(180, 90, 20) or Color3.fromRGB(50, 50, 50)
+    FovShapeBtn.Text = "FORMATO FOV: " .. (Config.FOVShape == "SQUARE" and "QUADRADO" or "REDONDO")
+    HideFovBtn.BackgroundColor3 = Config.HideFOVs and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
+    HideFovBtn.Text = "ESCONDER FOVs: " .. (Config.HideFOVs and "ON" or "OFF")
+    FovWidthBox.Text = tostring(Config.FOVWidth)
+    FovHeightBox.Text = tostring(Config.FOVHeight)
     PartBtn.Text = "PARTE: " .. Config.AimPart
     TeamBtn.BackgroundColor3 = Config.IgnoreTeam and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
     TeamBtn.Text = "IGNORAR AMIGOS/EQUIPE: " .. (Config.IgnoreTeam and "ON" or "OFF")
@@ -1584,6 +1726,9 @@ function UpdateVisuals()
     ArmedLabelBtn.BackgroundColor3 = Config.ShowArmedLabel and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
     ArmedLabelBtn.Text = "MOSTRAR 'ARMADO': " .. (Config.ShowArmedLabel and "ON" or "OFF")
     ReleaseTimeBox.Text = tostring(Config.ManualReleaseTime)
+    TracerBtn.BackgroundColor3 = Config.TracerEnabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
+    TracerBtn.Text = "LINHAS NOS PÉS: " .. (Config.TracerEnabled and "ON" or "OFF")
+    TracerDistBox.Text = tostring(Config.TracerMaxDistance)
 end
 
 -- ======================================================
@@ -1596,7 +1741,25 @@ MinimizeBtn.MouseButton1Click:Connect(function()
     MainFrame.Size = minimized and UDim2.new(0, 235, 0, 30) or UDim2.new(0, 235, 0, 340)
 end)
 
-AimToggle.MouseButton1Click:Connect(function() Config.Enabled = not Config.Enabled UpdateVisuals() SaveConfig() end)
+AimToggle.MouseButton1Click:Connect(function() Config.Enabled = not Config.Enabled UpdateFovVisuals() UpdateVisuals() SaveConfig() end)
+FovShapeBtn.MouseButton1Click:Connect(function()
+    Config.FOVShape = (Config.FOVShape == "SQUARE") and "ROUND" or "SQUARE"
+    UpdateFovVisuals()
+    UpdateVisuals()
+    SaveConfig()
+end)
+HideFovBtn.MouseButton1Click:Connect(function()
+    Config.HideFOVs = not Config.HideFOVs
+    UpdateFovVisuals()
+    UpdateVisuals()
+    SaveConfig()
+end)
+TracerBtn.MouseButton1Click:Connect(function()
+    Config.TracerEnabled = not Config.TracerEnabled
+    if not Config.TracerEnabled then ClearAllTracers() end
+    UpdateVisuals()
+    SaveConfig()
+end)
 TeamBtn.MouseButton1Click:Connect(function() Config.IgnoreTeam = not Config.IgnoreTeam FriendCache = {} FriendCacheTime = 0 UpdateVisuals() SaveConfig() end)
 WallBtn.MouseButton1Click:Connect(function() Config.IgnoreWalls = not Config.IgnoreWalls UpdateVisuals() SaveConfig() end)
 HealthBtn.MouseButton1Click:Connect(function() Config.ShowHealth = not Config.ShowHealth UpdateVisuals() SaveConfig() end)
@@ -1728,6 +1891,8 @@ end)
 
 FovBox.FocusLost:Connect(function() local n = tonumber(FovBox.Text) if n and n > 5 then Config.FOV = n UpdateFovVisuals() SaveConfig() else FovBox.Text = tostring(Config.FOV) end end)
 StickyBox.FocusLost:Connect(function() local n = tonumber(StickyBox.Text) if n and n > 5 then Config.FOV_Sticky = n UpdateFovVisuals() SaveConfig() else StickyBox.Text = tostring(Config.FOV_Sticky) end end)
+FovWidthBox.FocusLost:Connect(function() local n = tonumber(FovWidthBox.Text) if n and n >= 10 then Config.FOVWidth = n UpdateFovVisuals() SaveConfig() else FovWidthBox.Text = tostring(Config.FOVWidth) end end)
+FovHeightBox.FocusLost:Connect(function() local n = tonumber(FovHeightBox.Text) if n and n >= 10 then Config.FOVHeight = n UpdateFovVisuals() SaveConfig() else FovHeightBox.Text = tostring(Config.FOVHeight) end end)
 MaxDistBox.FocusLost:Connect(function() local n = tonumber(MaxDistBox.Text) if n and n > 0 then Config.MaxDistance = n SaveConfig() else MaxDistBox.Text = tostring(Config.MaxDistance) end end)
 SmoothBox.FocusLost:Connect(function() local n = tonumber(SmoothBox.Text) if n and n > 0 and n <= 1 then Config.Smoothness = n SaveConfig() else SmoothBox.Text = tostring(Config.Smoothness) end end)
 DelayBox.FocusLost:Connect(function() local n = tonumber(DelayBox.Text) if n and n >= 0 then Config.HeadDelay = n SaveConfig() else DelayBox.Text = tostring(Config.HeadDelay) end end)
@@ -1740,6 +1905,7 @@ HoleShooterBox.FocusLost:Connect(function() local n = tonumber(HoleShooterBox.Te
 SndRadBox.FocusLost:Connect(function() local n = tonumber(SndRadBox.Text) if n and n > 0 then Config.SoundRadius = n SaveConfig() else SndRadBox.Text = tostring(Config.SoundRadius) end end)
 SndShooterBox.FocusLost:Connect(function() local n = tonumber(SndShooterBox.Text) if n and n > 0 then Config.SoundShooterDist = n SaveConfig() else SndShooterBox.Text = tostring(Config.SoundShooterDist) end end)
 ReleaseTimeBox.FocusLost:Connect(function() local n = tonumber(ReleaseTimeBox.Text) if n and n >= 0 then Config.ManualReleaseTime = n SaveConfig() else ReleaseTimeBox.Text = tostring(Config.ManualReleaseTime) end end)
+TracerDistBox.FocusLost:Connect(function() local n = tonumber(TracerDistBox.Text) if n and n >= 0 then Config.TracerMaxDistance = n SaveConfig() else TracerDistBox.Text = tostring(Config.TracerMaxDistance) end end)
 
 local function MakeDraggable(g, f)
     local dr, di, ds, sp
@@ -1776,6 +1942,7 @@ end)
 
 Players.PlayerRemoving:Connect(function(p)
     RemoveESP(p)
+    RemoveTracer(p)
     if ArmedLabels[p] then ArmedLabels[p]:Destroy() ArmedLabels[p] = nil end
     ManualRelease[p] = nil
     if AFrames[p] then AFrames[p]:Destroy() AFrames[p] = nil end
@@ -1793,9 +1960,14 @@ end)
 -- LOOPS PRINCIPAIS
 -- ======================================================
 RunService.RenderStepped:Connect(function()
-    if RobloxMenuOpen then return end
+    if RobloxMenuOpen then
+        if next(TracerLines) then ClearAllTracers() end
+        return
+    end
     Camera = workspace.CurrentCamera
     if not Camera then return end
+
+    pcall(UpdateFeetTracers)
 
     pcall(function()
         if isScreenLocked and Config.LockScreenEnabled then
@@ -1833,8 +2005,9 @@ RunService.RenderStepped:Connect(function()
     local targetPlayer, source = nil, nil
     if Config.Enabled then
         targetPlayer, source = GetTarget()
-        FovCircle.Visible = true
-        StickyCircle.Visible = true
+        local showFov = not Config.HideFOVs
+        FovCircle.Visible = showFov
+        StickyCircle.Visible = showFov
     else
         if Config.ArmedLockEnabled then
             targetPlayer, source = FindArmedTarget(nil)

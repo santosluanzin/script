@@ -1,0 +1,1091 @@
+-- ============================================================
+-- MENU COMPACTO + TP CONTÍNUO + VOLTA COM SEAT + AUTO PROMPT
+-- + BOTÕES FLUTUANTES +/- ARRASTÁVEIS E TRAVÁVEIS + TOUCH TP
+-- + BOTÃO REDONDO DE VOLTAR TRAVÁVEL
+-- ============================================================
+
+local Players                = game:GetService("Players")
+local UserInputService       = game:GetService("UserInputService")
+local TweenService           = game:GetService("TweenService")
+local RunService             = game:GetService("RunService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local Workspace              = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ============================================================
+-- SALVAMENTO
+-- ============================================================
+local SAVE_FILE = "MenuTP_Config.json"
+
+local function loadConfig()
+	local defaults = {
+		tpOffsetY        = 8,
+		promptRadius     = 15,
+		tpCooldown       = 0.8,
+		floatPlusX       = 0.85, floatPlusY  = 0.55,
+		floatMinusX      = 0.75, floatMinusY = 0.55,
+		returnBtnX       = 0.65, returnBtnY  = 0.55,
+		floatPlusLocked  = false,
+		floatMinusLocked = false,
+		returnBtnLocked  = false,
+		floatVisible     = true,
+		touchTpEnabled   = false,
+		returnBtnToggle  = false
+	}
+	if writefile and readfile and isfile and isfile(SAVE_FILE) then
+		local ok, data = pcall(function() return readfile(SAVE_FILE) end)
+		if ok and data and data ~= "" then
+			local ok2, decoded = pcall(function()
+				return game:GetService("HttpService"):JSONDecode(data)
+			end)
+			if ok2 and type(decoded) == "table" then
+				for k, v in pairs(defaults) do
+					if decoded[k] ~= nil then defaults[k] = decoded[k] end
+				end
+			end
+		end
+	elseif getgenv then
+		local saved = getgenv().MenuTP_Config
+		if type(saved) == "table" then
+			for k, v in pairs(defaults) do
+				if saved[k] ~= nil then defaults[k] = saved[k] end
+			end
+		end
+	end
+	return defaults
+end
+
+local function saveConfig(cfg)
+	if writefile then
+		pcall(function()
+			writefile(SAVE_FILE, game:GetService("HttpService"):JSONEncode(cfg))
+		end)
+	end
+	if getgenv then getgenv().MenuTP_Config = cfg end
+end
+
+local CONFIG = loadConfig()
+
+-- CONFIG
+local TP_OFFSET_Y     = CONFIG.tpOffsetY
+local TP_COOLDOWN     = CONFIG.tpCooldown
+local TP_REPOS_DIST   = 1.5
+local PLATFORM_SIZE   = Vector3.new(10, 0.5, 10)
+local PROMPT_RADIUS   = CONFIG.promptRadius
+local PROMPT_INTERVAL = 0.5
+local NORMAL_SIZE     = UDim2.new(0, 200, 0, 440)
+local MINIMIZED_SIZE  = UDim2.new(0, 50, 0, 50)
+local MINIMIZE_ANIM   = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+-- ESTADO
+local activeTP, savedCFrame, activeTPButton = nil, nil, nil
+local tpBusy                                = false
+local lastReposTime                         = 0
+local followPlatform, followConnection      = nil, nil
+local reposThread                           = nil
+local listVisible, isMinimized              = false, false
+local autoPromptOn                          = false
+local autoPromptConnection                  = nil
+local autoPromptThread                      = nil
+local floatVisible                          = CONFIG.floatVisible
+local floatDragEnabled                      = not (CONFIG.floatPlusLocked and CONFIG.floatMinusLocked)
+local touchTpEnabled                        = CONFIG.touchTpEnabled
+local returnBtnToggle                       = CONFIG.returnBtnToggle
+local returnBtnLocked                       = CONFIG.returnBtnLocked
+local playerDeathConnections                = {}
+
+-- ============================================================
+-- UI
+-- ============================================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "MenuCompacto"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = PlayerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = NORMAL_SIZE
+mainFrame.Position = UDim2.new(0.5, -100, 0.5, -220)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 6); corner.Parent = mainFrame
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 28)
+titleBar.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+local tc1 = Instance.new("UICorner"); tc1.CornerRadius = UDim.new(0, 6); tc1.Parent = titleBar
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -100, 1, 0)
+titleLabel.Position = UDim2.new(0, 6, 0, 0)
+titleLabel.Text = "Menu"
+titleLabel.TextColor3 = Color3.new(1, 1, 1)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 12
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = titleBar
+
+local minimizeButton = Instance.new("TextButton")
+minimizeButton.Size = UDim2.new(0, 22, 0, 22)
+minimizeButton.Position = UDim2.new(1, -48, 0.5, -11)
+minimizeButton.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
+minimizeButton.Text = "—"
+minimizeButton.TextColor3 = Color3.new(1, 1, 1)
+minimizeButton.Font = Enum.Font.GothamBold
+minimizeButton.TextSize = 14
+minimizeButton.Parent = titleBar
+local mc = Instance.new("UICorner"); mc.CornerRadius = UDim.new(0, 4); mc.Parent = minimizeButton
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 44, 0, 22)
+toggleButton.Position = UDim2.new(1, -96, 0.5, -11)
+toggleButton.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+toggleButton.Text = "ON"
+toggleButton.TextColor3 = Color3.new(1, 1, 1)
+toggleButton.Font = Enum.Font.GothamBold
+toggleButton.TextSize = 11
+toggleButton.Parent = titleBar
+local tgc = Instance.new("UICorner"); tgc.CornerRadius = UDim.new(0, 4); tgc.Parent = toggleButton
+
+-- OFFSET
+local offsetLabel = Instance.new("TextLabel")
+offsetLabel.Size = UDim2.new(0, 46, 0, 22)
+offsetLabel.Position = UDim2.new(0, 6, 0, 32)
+offsetLabel.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+offsetLabel.Text = "Off:"
+offsetLabel.TextColor3 = Color3.new(1, 1, 1)
+offsetLabel.Font = Enum.Font.GothamBold
+offsetLabel.TextSize = 10
+offsetLabel.Parent = mainFrame
+local olc = Instance.new("UICorner"); olc.CornerRadius = UDim.new(0, 4); olc.Parent = offsetLabel
+
+local offsetBox = Instance.new("TextBox")
+offsetBox.Size = UDim2.new(1, -58, 0, 22)
+offsetBox.Position = UDim2.new(0, 56, 0, 32)
+offsetBox.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+offsetBox.TextColor3 = Color3.new(1, 1, 1)
+offsetBox.PlaceholderText = "8"
+offsetBox.Text = tostring(TP_OFFSET_Y)
+offsetBox.Font = Enum.Font.Gotham
+offsetBox.TextSize = 11
+offsetBox.ClearTextOnFocus = false
+offsetBox.Parent = mainFrame
+local obc = Instance.new("UICorner"); obc.CornerRadius = UDim.new(0, 4); obc.Parent = offsetBox
+
+-- BOTÃO 1: VISIBILIDADE DO + E -
+local floatVisButton = Instance.new("TextButton")
+floatVisButton.Size = UDim2.new(1, -12, 0, 22)
+floatVisButton.Position = UDim2.new(0, 6, 0, 58)
+floatVisButton.Font = Enum.Font.GothamBold
+floatVisButton.TextSize = 10
+floatVisButton.TextColor3 = Color3.new(1, 1, 1)
+floatVisButton.Parent = mainFrame
+Instance.new("UICorner", floatVisButton).CornerRadius = UDim.new(0, 4)
+
+-- BOTÃO 2: ARRASTÁVEL / TRAVADO DO + E -
+local floatLockToggleButton = Instance.new("TextButton")
+floatLockToggleButton.Size = UDim2.new(1, -12, 0, 22)
+floatLockToggleButton.Position = UDim2.new(0, 6, 0, 83)
+floatLockToggleButton.Font = Enum.Font.GothamBold
+floatLockToggleButton.TextSize = 10
+floatLockToggleButton.TextColor3 = Color3.new(1, 1, 1)
+floatLockToggleButton.Parent = mainFrame
+Instance.new("UICorner", floatLockToggleButton).CornerRadius = UDim.new(0, 4)
+
+-- BOTÃO 3: TP AO TOCAR NO PLAYER (TOUCH TP)
+local touchTpButton = Instance.new("TextButton")
+touchTpButton.Size = UDim2.new(1, -12, 0, 22)
+touchTpButton.Position = UDim2.new(0, 6, 0, 108)
+touchTpButton.Font = Enum.Font.GothamBold
+touchTpButton.TextSize = 10
+touchTpButton.TextColor3 = Color3.new(1, 1, 1)
+touchTpButton.Parent = mainFrame
+Instance.new("UICorner", touchTpButton).CornerRadius = UDim.new(0, 4)
+
+-- BOTÃO 4: ON/OFF DO BOTÃO REDONDO DE VOLTAR AO LOCAL
+local returnToggleButton = Instance.new("TextButton")
+returnToggleButton.Size = UDim2.new(1, -12, 0, 22)
+returnToggleButton.Position = UDim2.new(0, 6, 0, 133)
+returnToggleButton.Font = Enum.Font.GothamBold
+returnToggleButton.TextSize = 10
+returnToggleButton.TextColor3 = Color3.new(1, 1, 1)
+returnToggleButton.Parent = mainFrame
+Instance.new("UICorner", returnToggleButton).CornerRadius = UDim.new(0, 4)
+
+-- BOTÃO 5: TRAVAR / DESTRAVAR BOTÃO REDONDO DE VOLTAR
+local returnLockButton = Instance.new("TextButton")
+returnLockButton.Size = UDim2.new(1, -12, 0, 22)
+returnLockButton.Position = UDim2.new(0, 6, 0, 158)
+returnLockButton.Font = Enum.Font.GothamBold
+returnLockButton.TextSize = 10
+returnLockButton.TextColor3 = Color3.new(1, 1, 1)
+returnLockButton.Parent = mainFrame
+Instance.new("UICorner", returnLockButton).CornerRadius = UDim.new(0, 4)
+
+-- AUTO PROMPT
+local autoPromptButton = Instance.new("TextButton")
+autoPromptButton.Size = UDim2.new(1, -12, 0, 22)
+autoPromptButton.Position = UDim2.new(0, 6, 0, 183)
+autoPromptButton.BackgroundColor3 = Color3.fromRGB(255, 140, 0)
+autoPromptButton.Text = "AutoPrompt: OFF"
+autoPromptButton.TextColor3 = Color3.new(1, 1, 1)
+autoPromptButton.Font = Enum.Font.GothamBold
+autoPromptButton.TextSize = 10
+autoPromptButton.Parent = mainFrame
+local apc = Instance.new("UICorner"); apc.CornerRadius = UDim.new(0, 4); apc.Parent = autoPromptButton
+
+-- LISTA
+local listFrame = Instance.new("ScrollingFrame")
+listFrame.Size = UDim2.new(1, -12, 1, -215)
+listFrame.Position = UDim2.new(0, 6, 0, 210)
+listFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+listFrame.BorderSizePixel = 0
+listFrame.Visible = false
+listFrame.ScrollBarThickness = 4
+listFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+listFrame.Parent = mainFrame
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 3)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = listFrame
+
+local restoreButton = Instance.new("TextButton")
+restoreButton.Size = UDim2.new(1, 0, 1, 0)
+restoreButton.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+restoreButton.Text = "M"
+restoreButton.TextColor3 = Color3.new(1, 1, 1)
+restoreButton.Font = Enum.Font.GothamBold
+restoreButton.TextSize = 18
+restoreButton.Visible = false
+restoreButton.Parent = mainFrame
+local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 6); rc.Parent = restoreButton
+
+-- ============================================================
+-- AVISO NA TELA
+-- ============================================================
+local function showScreenNotice(text, bgColor)
+	local msg = Instance.new("TextLabel")
+	msg.Size = UDim2.new(0, 270, 0, 40)
+	msg.Position = UDim2.new(0.5, -135, 0.15, 0)
+	msg.BackgroundColor3 = bgColor or Color3.fromRGB(200, 40, 40)
+	msg.BackgroundTransparency = 0.15
+	msg.Text = text
+	msg.TextColor3 = Color3.new(1, 1, 1)
+	msg.TextScaled = true
+	msg.Font = Enum.Font.GothamBold
+	msg.BorderSizePixel = 0
+	msg.Parent = screenGui
+	local mc2 = Instance.new("UICorner"); mc2.CornerRadius = UDim.new(0, 6); mc2.Parent = msg
+
+	task.delay(3, function()
+		if msg and msg.Parent then msg:Destroy() end
+	end)
+end
+
+-- ============================================================
+-- FUNÇÕES DE OFFSET
+-- ============================================================
+local function updateOffsetDisplay()
+	offsetBox.Text = tostring(TP_OFFSET_Y)
+end
+
+local function setOffset(n)
+	n = math.clamp(n, 1, 100)
+	TP_OFFSET_Y = n
+	CONFIG.tpOffsetY = n
+	saveConfig(CONFIG)
+	updateOffsetDisplay()
+end
+
+offsetBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed then
+		local n = tonumber(offsetBox.Text)
+		if n then setOffset(n) else updateOffsetDisplay() end
+	end
+end)
+
+-- ============================================================
+-- BOTÕES FLUTUANTES + E − (arrastáveis e traváveis)
+-- ============================================================
+local floatingControllers = {}
+
+local function createFloatingButton(text, color, xPos, yPos, isPlus)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 48, 0, 48)
+	btn.Position = UDim2.new(xPos, 0, yPos, 0)
+	btn.BackgroundColor3 = color
+	btn.Text = text
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 22
+	btn.BorderSizePixel = 0
+	btn.Active = true
+	btn.Visible = floatVisible
+	btn.Parent = screenGui
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = btn
+	local stroke = Instance.new("UIStroke"); stroke.Color = Color3.new(1, 1, 1); stroke.Thickness = 2; stroke.Parent = btn
+
+	local lockBtn = Instance.new("TextButton")
+	lockBtn.Size = UDim2.new(0, 18, 0, 18)
+	lockBtn.Position = UDim2.new(1, -8, 0, -8)
+	lockBtn.Font = Enum.Font.GothamBold
+	lockBtn.TextSize = 10
+	lockBtn.BorderSizePixel = 0
+	lockBtn.Parent = btn
+	local lc = Instance.new("UICorner"); lc.CornerRadius = UDim.new(1, 0); lc.Parent = lockBtn
+
+	local isLocked = isPlus and CONFIG.floatPlusLocked or CONFIG.floatMinusLocked
+
+	local function refreshLockVisual()
+		lockBtn.Text = isLocked and "🔒" or "🔓"
+		lockBtn.BackgroundColor3 = isLocked and Color3.fromRGB(200, 50, 50) or Color3.fromRGB(255, 200, 0)
+		lockBtn.TextColor3 = isLocked and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
+	end
+	refreshLockVisual()
+
+	local dragging, dragStart, startPos = false, nil, nil
+	btn.InputBegan:Connect(function(input)
+		if isLocked then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = btn.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					if isPlus then
+						CONFIG.floatPlusX = btn.Position.X.Scale
+						CONFIG.floatPlusY = btn.Position.Y.Scale
+					else
+						CONFIG.floatMinusX = btn.Position.X.Scale
+						CONFIG.floatMinusY = btn.Position.Y.Scale
+					end
+					saveConfig(CONFIG)
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			btn.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	btn.MouseButton1Click:Connect(function()
+		if isPlus then
+			setOffset(TP_OFFSET_Y + 1)
+		else
+			setOffset(TP_OFFSET_Y - 1)
+		end
+	end)
+
+	local function setLockedState(locked, skipSave)
+		isLocked = locked
+		if isPlus then
+			CONFIG.floatPlusLocked = locked
+		else
+			CONFIG.floatMinusLocked = locked
+		end
+		if not skipSave then saveConfig(CONFIG) end
+		refreshLockVisual()
+	end
+
+	lockBtn.MouseButton1Click:Connect(function()
+		setLockedState(not isLocked, false)
+	end)
+
+	table.insert(floatingControllers, {
+		button = btn,
+		setLocked = setLockedState
+	})
+
+	return btn
+end
+
+local plusFloating  = createFloatingButton("+", Color3.fromRGB(0, 180, 100), CONFIG.floatPlusX,  CONFIG.floatPlusY,  true)
+local minusFloating = createFloatingButton("−", Color3.fromRGB(200, 50, 50),  CONFIG.floatMinusX, CONFIG.floatMinusY, false)
+
+-- BOTÃO REDONDO FLUTUANTE PARA VOLTAR AO LOCAL (ARRASTÁVEL E TRAVÁVEL)
+local returnFloatingBtn = Instance.new("TextButton")
+returnFloatingBtn.Size = UDim2.new(0, 50, 0, 50)
+returnFloatingBtn.Position = UDim2.new(CONFIG.returnBtnX, 0, CONFIG.returnBtnY, 0)
+returnFloatingBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+returnFloatingBtn.Text = "↩"
+returnFloatingBtn.TextColor3 = Color3.new(1, 1, 1)
+returnFloatingBtn.Font = Enum.Font.GothamBold
+returnFloatingBtn.TextSize = 22
+returnFloatingBtn.BorderSizePixel = 0
+returnFloatingBtn.Active = true
+returnFloatingBtn.Visible = returnBtnToggle
+returnFloatingBtn.Parent = screenGui
+Instance.new("UICorner", returnFloatingBtn).CornerRadius = UDim.new(1, 0)
+local retStroke = Instance.new("UIStroke")
+retStroke.Color = Color3.new(1, 1, 1)
+retStroke.Thickness = 2
+retStroke.Parent = returnFloatingBtn
+
+local returnMiniLock = Instance.new("TextButton")
+returnMiniLock.Size = UDim2.new(0, 18, 0, 18)
+returnMiniLock.Position = UDim2.new(1, -8, 0, -8)
+returnMiniLock.Font = Enum.Font.GothamBold
+returnMiniLock.TextSize = 10
+returnMiniLock.BorderSizePixel = 0
+returnMiniLock.Parent = returnFloatingBtn
+Instance.new("UICorner", returnMiniLock).CornerRadius = UDim.new(1, 0)
+
+local function updateReturnLockUI()
+	returnMiniLock.Text = returnBtnLocked and "🔒" or "🔓"
+	returnMiniLock.BackgroundColor3 = returnBtnLocked and Color3.fromRGB(200, 50, 50) or Color3.fromRGB(255, 200, 0)
+	returnMiniLock.TextColor3 = returnBtnLocked and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
+
+	if returnBtnLocked then
+		returnLockButton.Text = "Travar Volta: ON (Travado)"
+		returnLockButton.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+	else
+		returnLockButton.Text = "Travar Volta: OFF (Livre)"
+		returnLockButton.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
+	end
+end
+
+local function setReturnLocked(locked)
+	returnBtnLocked = locked
+	CONFIG.returnBtnLocked = locked
+	saveConfig(CONFIG)
+	updateReturnLockUI()
+end
+
+returnMiniLock.MouseButton1Click:Connect(function()
+	setReturnLocked(not returnBtnLocked)
+end)
+
+returnLockButton.MouseButton1Click:Connect(function()
+	setReturnLocked(not returnBtnLocked)
+end)
+
+do
+	local dragging, dragStart, startPos, moved = false, nil, nil, false
+	returnFloatingBtn.InputBegan:Connect(function(input)
+		if returnBtnLocked then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragStart = input.Position
+			startPos = returnFloatingBtn.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					CONFIG.returnBtnX = returnFloatingBtn.Position.X.Scale
+					CONFIG.returnBtnY = returnFloatingBtn.Position.Y.Scale
+					saveConfig(CONFIG)
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 5 then moved = true end
+			returnFloatingBtn.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	returnFloatingBtn.MouseButton1Click:Connect(function()
+		if moved then return end
+		if activeTP or savedCFrame then
+			deactivateTP(savedCFrame)
+		end
+	end)
+end
+
+local function updateReturnToggleUI()
+	returnFloatingBtn.Visible = returnBtnToggle
+	if returnBtnToggle then
+		returnToggleButton.Text = "BtnVolta: ON"
+		returnToggleButton.BackgroundColor3 = Color3.fromRGB(0, 180, 100)
+	else
+		returnToggleButton.Text = "BtnVolta: OFF"
+		returnToggleButton.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
+	end
+end
+
+returnToggleButton.MouseButton1Click:Connect(function()
+	returnBtnToggle = not returnBtnToggle
+	CONFIG.returnBtnToggle = returnBtnToggle
+	saveConfig(CONFIG)
+	updateReturnToggleUI()
+end)
+
+local function updateFloatVisibilityUI()
+	for _, ctrl in ipairs(floatingControllers) do
+		ctrl.button.Visible = floatVisible
+	end
+	if floatVisible then
+		floatVisButton.Text = "+/-: ON"
+		floatVisButton.BackgroundColor3 = Color3.fromRGB(0, 170, 90)
+	else
+		floatVisButton.Text = "+/-: OFF"
+		floatVisButton.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
+	end
+end
+
+floatVisButton.MouseButton1Click:Connect(function()
+	floatVisible = not floatVisible
+	CONFIG.floatVisible = floatVisible
+	saveConfig(CONFIG)
+	updateFloatVisibilityUI()
+end)
+
+local function updateFloatDragUI()
+	for _, ctrl in ipairs(floatingControllers) do
+		ctrl.setLocked(not floatDragEnabled, true)
+	end
+	saveConfig(CONFIG)
+	if floatDragEnabled then
+		floatLockToggleButton.Text = "Arrastar +/-: ON"
+		floatLockToggleButton.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
+	else
+		floatLockToggleButton.Text = "Arrastar +/-: OFF (Travado)"
+		floatLockToggleButton.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+	end
+end
+
+floatLockToggleButton.MouseButton1Click:Connect(function()
+	floatDragEnabled = not floatDragEnabled
+	updateFloatDragUI()
+end)
+
+-- ============================================================
+-- ARRASTAR MENU
+-- ============================================================
+local dragging, dragStart, startPos = false, nil, nil
+titleBar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging, dragStart, startPos = true, input.Position, mainFrame.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then dragging = false end
+		end)
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local d = input.Position - dragStart
+		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	end
+end)
+
+-- ============================================================
+-- MINIMIZAR
+-- ============================================================
+local function setMinimized(state)
+	isMinimized = state
+	if state then
+		TweenService:Create(mainFrame, MINIMIZE_ANIM, {Size = MINIMIZED_SIZE}):Play()
+		titleBar.Visible = false
+		offsetLabel.Visible = false
+		offsetBox.Visible = false
+		floatVisButton.Visible = false
+		floatLockToggleButton.Visible = false
+		touchTpButton.Visible = false
+		returnToggleButton.Visible = false
+		returnLockButton.Visible = false
+		autoPromptButton.Visible = false
+		listFrame.Visible = false
+		restoreButton.Visible = true
+	else
+		TweenService:Create(mainFrame, MINIMIZE_ANIM, {Size = NORMAL_SIZE}):Play()
+		titleBar.Visible = true
+		offsetLabel.Visible = true
+		offsetBox.Visible = true
+		floatVisButton.Visible = true
+		floatLockToggleButton.Visible = true
+		touchTpButton.Visible = true
+		returnToggleButton.Visible = true
+		returnLockButton.Visible = true
+		autoPromptButton.Visible = true
+		restoreButton.Visible = false
+		if listVisible then listFrame.Visible = true end
+	end
+end
+minimizeButton.MouseButton1Click:Connect(function() setMinimized(true) end)
+restoreButton.MouseButton1Click:Connect(function() setMinimized(false) end)
+
+-- ============================================================
+-- ON/OFF LISTA
+-- ============================================================
+toggleButton.MouseButton1Click:Connect(function()
+	listVisible = not listVisible
+	if listVisible then
+		toggleButton.Text = "OFF"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+		listFrame.Visible = true
+		refreshPlayerList()
+	else
+		toggleButton.Text = "ON"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+		listFrame.Visible = false
+	end
+end)
+
+-- ============================================================
+-- AUTO PROMPT
+-- ============================================================
+local function getCharacterHRP()
+	local c = LocalPlayer.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function triggerPrompt(prompt)
+	if not prompt or not prompt.Parent or prompt.Enabled == false then return end
+	pcall(function()
+		if fireproximityprompt then
+			fireproximityprompt(prompt)
+		else
+			prompt:InputHoldBegin()
+			task.wait(0.15)
+			prompt:InputHoldEnd()
+		end
+	end)
+end
+
+local function scanPrompts()
+	local hrp = getCharacterHRP()
+	if not hrp then return end
+	local myPos = hrp.Position
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("ProximityPrompt") and obj.Enabled and obj.Parent then
+			local parent = obj.Parent
+			local part = (parent:IsA("BasePart")) and parent or parent:FindFirstAncestorOfClass("BasePart")
+			if part and (part.Position - myPos).Magnitude <= PROMPT_RADIUS then
+				triggerPrompt(obj)
+			end
+		end
+	end
+end
+
+local function startAutoPrompt()
+	autoPromptOn = true
+	autoPromptButton.Text = "AutoPrompt: ON"
+	autoPromptButton.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+	autoPromptThread = task.spawn(function()
+		while autoPromptOn do scanPrompts(); task.wait(PROMPT_INTERVAL) end
+	end)
+	autoPromptConnection = ProximityPromptService.PromptShown:Connect(function(prompt)
+		if autoPromptOn then triggerPrompt(prompt) end
+	end)
+end
+
+local function stopAutoPrompt()
+	autoPromptOn = false
+	autoPromptButton.Text = "AutoPrompt: OFF"
+	autoPromptButton.BackgroundColor3 = Color3.fromRGB(255, 140, 0)
+	if autoPromptConnection then autoPromptConnection:Disconnect(); autoPromptConnection = nil end
+	if autoPromptThread then task.cancel(autoPromptThread); autoPromptThread = nil end
+end
+
+autoPromptButton.MouseButton1Click:Connect(function()
+	if autoPromptOn then stopAutoPrompt() else startAutoPrompt() end
+end)
+
+-- ============================================================
+-- BLOCO SEGUIDOR
+-- ============================================================
+local function removeFollowPlatform()
+	if followConnection then followConnection:Disconnect(); followConnection = nil end
+	if followPlatform then followPlatform:Destroy(); followPlatform = nil end
+end
+
+local function createFollowPlatform()
+	if not activeTP then return end
+	removeFollowPlatform()
+
+	followPlatform = Instance.new("Part")
+	followPlatform.Name = "FollowPlatform"
+	followPlatform.Size = PLATFORM_SIZE
+	followPlatform.Anchored = true
+	followPlatform.CanCollide = false
+	followPlatform.Transparency = 0.5
+	followPlatform.Color = Color3.fromRGB(0, 255, 200)
+	followPlatform.Material = Enum.Material.Neon
+	followPlatform.Parent = workspace
+
+	followConnection = RunService.RenderStepped:Connect(function()
+		if not activeTP then
+			removeFollowPlatform()
+			return
+		end
+		if not followPlatform or not followPlatform.Parent then return end
+
+		local targetChar = activeTP.Character
+		local tHRP       = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+		if not tHRP then return end
+
+		local belowPos = Vector3.new(
+			tHRP.Position.X,
+			tHRP.Position.Y - TP_OFFSET_Y,
+			tHRP.Position.Z
+		)
+		followPlatform.CFrame = CFrame.new(belowPos)
+	end)
+end
+
+-- ============================================================
+-- TP ESTILO SEAT
+-- ============================================================
+local function fakeSeatTP(targetPos)
+	local char = LocalPlayer.Character
+	if not char then return end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return end
+
+	hrp.CanCollide = false
+	hum.PlatformStand = true
+	hum:ChangeState(Enum.HumanoidStateType.Physics)
+	hrp.AssemblyLinearVelocity  = Vector3.zero
+	hrp.AssemblyAngularVelocity = Vector3.zero
+
+	hrp.CFrame = CFrame.new(targetPos + Vector3.new(0, 3, 0))
+	hrp.Anchored = true
+
+	task.wait(1.5)
+
+	if hrp and hrp.Parent then
+		hrp.Anchored = false
+		hrp.CanCollide = true
+		hum.PlatformStand = false
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+	task.wait(0.1)
+end
+
+-- ============================================================
+-- TP CONTÍNUO
+-- ============================================================
+local function startReposLoop()
+	if reposThread then return end
+
+	reposThread = task.spawn(function()
+		while activeTP do
+			local targetChar = activeTP.Character
+			local tHRP       = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+			local char       = LocalPlayer.Character
+			local hrp        = char and char:FindFirstChild("HumanoidRootPart")
+			local hum        = char and char:FindFirstChildOfClass("Humanoid")
+
+			if tHRP and hrp and hum and not tpBusy then
+				local now = tick()
+				if now - lastReposTime >= TP_COOLDOWN then
+					local belowPos = Vector3.new(
+						tHRP.Position.X,
+						tHRP.Position.Y - TP_OFFSET_Y,
+						tHRP.Position.Z
+					)
+					local dist = (hrp.Position - belowPos).Magnitude
+					if dist > TP_REPOS_DIST then
+						lastReposTime = now
+						tpBusy = true
+						task.spawn(function()
+							fakeSeatTP(belowPos)
+							tpBusy = false
+						end)
+					end
+				end
+			end
+			task.wait(0.2)
+		end
+		reposThread = nil
+	end)
+end
+
+local function stopReposLoop()
+	if reposThread then
+		task.cancel(reposThread)
+		reposThread = nil
+	end
+end
+
+-- ============================================================
+-- AVISO DE MORTE DE JOGADORES
+-- ============================================================
+local function bindPlayerDeathNotice(plr)
+	if plr == LocalPlayer then return end
+	if playerDeathConnections[plr] then
+		playerDeathConnections[plr]:Disconnect()
+		playerDeathConnections[plr] = nil
+	end
+
+	local function hookChar(char)
+		local hum = char:WaitForChild("Humanoid", 10)
+		if not hum then return end
+		if playerDeathConnections[plr] then
+			playerDeathConnections[plr]:Disconnect()
+		end
+		playerDeathConnections[plr] = hum.Died:Connect(function()
+			showScreenNotice("Player " .. plr.Name .. " morreu!", Color3.fromRGB(200, 40, 40))
+			if activeTP == plr then
+				deactivateTP()
+			end
+		end)
+	end
+
+	if plr.Character then
+		hookChar(plr.Character)
+	end
+	plr.CharacterAdded:Connect(hookChar)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+	bindPlayerDeathNotice(plr)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	bindPlayerDeathNotice(plr)
+	if listVisible then refreshPlayerList() end
+end)
+
+-- ============================================================
+-- ATIVAR / DESATIVAR TP
+-- ============================================================
+function activateTP(targetPlayer, button)
+	if not targetPlayer or targetPlayer == LocalPlayer then return end
+
+	if activeTP then
+		if activeTPButton then
+			activeTPButton.Text = "TP"
+			activeTPButton.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+		end
+		removeFollowPlatform()
+		stopReposLoop()
+		activeTP, activeTPButton = nil, nil
+	end
+
+	local char       = LocalPlayer.Character
+	local hrp        = char and char:FindFirstChild("HumanoidRootPart")
+	local hum        = char and char:FindFirstChildOfClass("Humanoid")
+	local targetChar = targetPlayer.Character
+	local targetHRP  = targetChar and (targetChar:FindFirstChild("HumanoidRootPart") or targetChar:FindFirstChildWhichIsA("BasePart"))
+	if not (hrp and hum and targetHRP) then return end
+
+	if not savedCFrame then savedCFrame = hrp.CFrame end
+
+	local targetPos = targetHRP.Position
+	local destY = targetPos.Y - TP_OFFSET_Y
+
+	local rp = RaycastParams.new()
+	rp.FilterDescendantsInstances = {char, targetChar}
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	local hit = workspace:Raycast(targetPos, Vector3.new(0, -(TP_OFFSET_Y + 20), 0), rp)
+	if hit then
+		local minY = hit.Position.Y + hum.HipHeight + 0.2
+		if destY < minY then destY = minY end
+	end
+
+	activeTP       = targetPlayer
+	activeTPButton = button
+	lastReposTime  = tick()
+
+	if button then
+		button.Text = "OFF"
+		button.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+	end
+
+	task.spawn(function()
+		fakeSeatTP(Vector3.new(targetPos.X, destY, targetPos.Z))
+		if activeTP then
+			createFollowPlatform()
+			startReposLoop()
+		end
+	end)
+end
+
+function deactivateTP(forceReturnCFrame)
+	local returnCFrame = forceReturnCFrame or savedCFrame
+
+	stopReposLoop()
+	removeFollowPlatform()
+
+	if activeTPButton then
+		activeTPButton.Text = "TP"
+		activeTPButton.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+	end
+
+	activeTP, activeTPButton, savedCFrame = nil, nil, nil
+
+	if returnCFrame then
+		task.spawn(function()
+			fakeSeatTP(returnCFrame.Position)
+		end)
+	end
+end
+
+-- ============================================================
+-- TOUCH TP (QUALQUER DISTÂNCIA E FORMATO DE PERSONAGEM)
+-- ============================================================
+local function getPlayerFromAnyCharacterPart(hitInstance)
+	if not hitInstance then return nil end
+	local model = hitInstance:IsA("Model") and hitInstance or hitInstance:FindFirstAncestorOfClass("Model")
+	while model do
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer and plr.Character == model then
+				return plr
+			end
+		end
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character and hitInstance:IsDescendantOf(plr.Character) then
+			return plr
+		end
+	end
+	return nil
+end
+
+local function getTappedPlayerAtScreenPos(screenPos)
+	local camera = Workspace.CurrentCamera
+	if not camera then return nil end
+
+	local ray = camera:ViewportPointToRay(screenPos.X, screenPos.Y)
+	local rp = RaycastParams.new()
+	rp.FilterDescendantsInstances = {LocalPlayer.Character}
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+
+	-- Raycast de longo alcance (5000 studs) para funcionar em qualquer distância
+	local result = Workspace:Raycast(ray.Origin, ray.Direction * 5000, rp)
+	if result and result.Instance then
+		local plr = getPlayerFromAnyCharacterPart(result.Instance)
+		if plr then return plr end
+	end
+
+	-- Fallback com Spherecast fino caso o toque passe raspando em acessórios/bordas
+	local sphereHit = Workspace:Spherecast(ray.Origin, 0.35, ray.Direction * 5000, rp)
+	if sphereHit and sphereHit.Instance then
+		return getPlayerFromAnyCharacterPart(sphereHit.Instance)
+	end
+
+	return nil
+end
+
+local function updateTouchTpUI()
+	if touchTpEnabled then
+		touchTpButton.Text = "TouchTP: ON"
+		touchTpButton.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+	else
+		touchTpButton.Text = "TouchTP: OFF"
+		touchTpButton.BackgroundColor3 = Color3.fromRGB(160, 80, 220)
+	end
+end
+
+touchTpButton.MouseButton1Click:Connect(function()
+	touchTpEnabled = not touchTpEnabled
+	CONFIG.touchTpEnabled = touchTpEnabled
+	saveConfig(CONFIG)
+	updateTouchTpUI()
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not touchTpEnabled or gameProcessed then return end
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		local tappedPlayer = getTappedPlayerAtScreenPos(input.Position)
+		if tappedPlayer then
+			activateTP(tappedPlayer, nil)
+		end
+	end
+end)
+
+-- ============================================================
+-- LISTA
+-- ============================================================
+function refreshPlayerList()
+	for _, child in ipairs(listFrame:GetChildren()) do
+		if child:IsA("Frame") then child:Destroy() end
+	end
+	local count = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			count = count + 1
+			local entry = Instance.new("Frame")
+			entry.Size = UDim2.new(1, -6, 0, 28)
+			entry.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+			entry.BorderSizePixel = 0
+			entry.Parent = listFrame
+			local ec = Instance.new("UICorner"); ec.CornerRadius = UDim.new(0, 3); ec.Parent = entry
+
+			local nl = Instance.new("TextLabel")
+			nl.Size = UDim2.new(0.62, 0, 1, 0)
+			nl.Position = UDim2.new(0, 6, 0, 0)
+			nl.Text = player.Name
+			nl.TextColor3 = Color3.new(1, 1, 1)
+			nl.BackgroundTransparency = 1
+			nl.Font = Enum.Font.Gotham
+			nl.TextSize = 11
+			nl.TextTruncate = Enum.TextTruncate.AtEnd
+			nl.TextXAlignment = Enum.TextXAlignment.Left
+			nl.Parent = entry
+
+			local tb = Instance.new("TextButton")
+			tb.Size = UDim2.new(0.32, 0, 0.8, 0)
+			tb.Position = UDim2.new(0.66, 0, 0.1, 0)
+			tb.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+			tb.Text = "TP"
+			tb.TextColor3 = Color3.new(1, 1, 1)
+			tb.Font = Enum.Font.GothamBold
+			tb.TextSize = 10
+			tb.Parent = entry
+			local tcorner = Instance.new("UICorner"); tcorner.CornerRadius = UDim.new(0, 3); tcorner.Parent = tb
+
+			if activeTP == player then
+				tb.Text = "OFF"
+				tb.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+			end
+
+			tb.MouseButton1Click:Connect(function()
+				if activeTP == player then deactivateTP() else activateTP(player, tb) end
+			end)
+		end
+	end
+	listFrame.CanvasSize = UDim2.new(0, 0, 0, count * 31)
+end
+
+Players.PlayerRemoving:Connect(function(plr)
+	if playerDeathConnections[plr] then
+		playerDeathConnections[plr]:Disconnect()
+		playerDeathConnections[plr] = nil
+	end
+	if activeTP == plr then deactivateTP() end
+	if listVisible then refreshPlayerList() end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+	stopReposLoop()
+	removeFollowPlatform()
+	if activeTPButton then
+		activeTPButton.Text = "TP"
+		activeTPButton.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+	end
+	activeTP, activeTPButton, savedCFrame = nil, nil, nil
+end)
+
+-- Inicializa visuais dos botões ON/OFF
+updateFloatVisibilityUI()
+updateFloatDragUI()
+updateTouchTpUI()
+updateReturnToggleUI()
+updateReturnLockUI()

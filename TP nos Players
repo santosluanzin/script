@@ -1,0 +1,550 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local tpOnTouch = false
+local playerListOn = false
+local isMinimized = false
+local touchCooldown = {}
+local spectatingPlayer = nil
+local activeCamButtons = {}
+
+-- ======================== TÉCNICA DE TP ========================
+local function fakeSeatTP(targetPos)
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+
+    hrp.CanCollide = false
+    hum.PlatformStand = true
+    hum:ChangeState(Enum.HumanoidStateType.Physics)
+    hrp.AssemblyLinearVelocity = Vector3.zero
+    hrp.AssemblyAngularVelocity = Vector3.zero
+    hrp.CFrame = CFrame.new(targetPos + Vector3.new(0, 3, 0))
+    hrp.Anchored = true
+
+    task.wait(1.5)
+
+    if hrp and hrp.Parent then
+        hrp.Anchored = false
+        hrp.CanCollide = true
+        hum.PlatformStand = false
+        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+    end
+    task.wait(0.1)
+end
+
+local function tpToPlayer(targetPlr)
+    if not targetPlr or targetPlr == LocalPlayer then return end
+    local char = targetPlr.Character
+    if not char then return end
+    local targetPart = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
+    if not targetPart then return end
+
+    local now = tick()
+    if touchCooldown[targetPlr] and (now - touchCooldown[targetPlr]) < 1.8 then
+        return
+    end
+    touchCooldown[targetPlr] = now
+
+    if spectatingPlayer then
+        spectatingPlayer = nil
+        local myChar = LocalPlayer.Character
+        local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        if myHum and workspace.CurrentCamera then
+            workspace.CurrentCamera.CameraSubject = myHum
+        end
+        for _, btn in pairs(activeCamButtons) do
+            if btn and btn.Parent then
+                btn.BackgroundColor3 = Color3.fromRGB(60, 120, 210)
+            end
+        end
+    end
+
+    task.spawn(function()
+        fakeSeatTP(targetPart.Position)
+    end)
+end
+
+-- ======================== CONTROLE DE CÂMERA ========================
+local function restoreCamera()
+    spectatingPlayer = nil
+    local cam = workspace.CurrentCamera
+    local myChar = LocalPlayer.Character
+    local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+    if cam and myHum then
+        cam.CameraSubject = myHum
+        cam.CameraType = Enum.CameraType.Custom
+    end
+    for _, btn in pairs(activeCamButtons) do
+        if btn and btn.Parent then
+            btn.BackgroundColor3 = Color3.fromRGB(60, 120, 210)
+        end
+    end
+end
+
+local function toggleSpectate(targetPlr)
+    if spectatingPlayer == targetPlr then
+        restoreCamera()
+        return
+    end
+
+    local char = targetPlr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local cam = workspace.CurrentCamera
+    if not hum or not cam then return end
+
+    spectatingPlayer = targetPlr
+    cam.CameraSubject = hum
+    cam.CameraType = Enum.CameraType.Custom
+
+    for plr, btn in pairs(activeCamButtons) do
+        if btn and btn.Parent then
+            if plr == targetPlr then
+                btn.BackgroundColor3 = Color3.fromRGB(50, 190, 80)
+            else
+                btn.BackgroundColor3 = Color3.fromRGB(60, 120, 210)
+            end
+        end
+    end
+end
+
+-- ======================== MENU COMPACTO ========================
+local gui = Instance.new("ScreenGui")
+gui.Name = "TapPlayerTPGui"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 165, 0, 102)
+frame.Position = UDim2.new(0, 20, 0, 120)
+frame.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(255, 130, 0)
+stroke.Thickness = 1.5
+stroke.Parent = frame
+
+local dragBar = Instance.new("Frame")
+dragBar.Size = UDim2.new(1, 0, 0, 24)
+dragBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+dragBar.BorderSizePixel = 0
+dragBar.Parent = frame
+Instance.new("UICorner", dragBar).CornerRadius = UDim.new(0, 8)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -30, 1, 0)
+title.Position = UDim2.new(0, 8, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "TP PLAYERS"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.TextSize = 11
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = dragBar
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 20, 0, 20)
+minBtn.Position = UDim2.new(1, -24, 0, 2)
+minBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.new(1, 1, 1)
+minBtn.TextSize = 14
+minBtn.Font = Enum.Font.GothamBold
+minBtn.BorderSizePixel = 0
+minBtn.Parent = dragBar
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 4)
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(1, -16, 0, 30)
+toggleBtn.Position = UDim2.new(0, 8, 0, 30)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(190, 55, 55)
+toggleBtn.Text = "TP AO TOQUE: OFF"
+toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+toggleBtn.TextSize = 11
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Parent = frame
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+
+local listToggleBtn = Instance.new("TextButton")
+listToggleBtn.Size = UDim2.new(1, -16, 0, 30)
+listToggleBtn.Position = UDim2.new(0, 8, 0, 65)
+listToggleBtn.BackgroundColor3 = Color3.fromRGB(190, 55, 55)
+listToggleBtn.Text = "LISTA: OFF"
+listToggleBtn.TextColor3 = Color3.new(1, 1, 1)
+listToggleBtn.TextSize = 11
+listToggleBtn.Font = Enum.Font.GothamBold
+listToggleBtn.BorderSizePixel = 0
+listToggleBtn.Parent = frame
+Instance.new("UICorner", listToggleBtn).CornerRadius = UDim.new(0, 6)
+
+-- Janela da Lista de Players
+local listFrame = Instance.new("Frame")
+listFrame.Size = UDim2.new(0, 215, 0, 175)
+listFrame.Position = UDim2.new(0, 195, 0, 120)
+listFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+listFrame.BorderSizePixel = 0
+listFrame.Active = true
+listFrame.Visible = false
+listFrame.Parent = gui
+Instance.new("UICorner", listFrame).CornerRadius = UDim.new(0, 8)
+
+local listStroke = Instance.new("UIStroke")
+listStroke.Color = Color3.fromRGB(255, 130, 0)
+listStroke.Thickness = 1.5
+listStroke.Parent = listFrame
+
+local listDragBar = Instance.new("Frame")
+listDragBar.Size = UDim2.new(1, 0, 0, 24)
+listDragBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+listDragBar.BorderSizePixel = 0
+listDragBar.Parent = listFrame
+Instance.new("UICorner", listDragBar).CornerRadius = UDim.new(0, 8)
+
+local listTitle = Instance.new("TextLabel")
+listTitle.Size = UDim2.new(1, -12, 1, 0)
+listTitle.Position = UDim2.new(0, 8, 0, 0)
+listTitle.BackgroundTransparency = 1
+listTitle.Text = "JOGADORES"
+listTitle.TextColor3 = Color3.new(1, 1, 1)
+listTitle.TextSize = 11
+listTitle.Font = Enum.Font.GothamBold
+listTitle.TextXAlignment = Enum.TextXAlignment.Left
+listTitle.Parent = listDragBar
+
+local playerScroll = Instance.new("ScrollingFrame")
+playerScroll.Size = UDim2.new(1, -12, 1, -32)
+playerScroll.Position = UDim2.new(0, 6, 0, 28)
+playerScroll.BackgroundTransparency = 1
+playerScroll.BorderSizePixel = 0
+playerScroll.ScrollBarThickness = 3
+playerScroll.ScrollBarImageColor3 = Color3.fromRGB(110, 110, 125)
+playerScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+playerScroll.Parent = listFrame
+
+local uiList = Instance.new("UIListLayout")
+uiList.SortOrder = Enum.SortOrder.LayoutOrder
+uiList.Padding = UDim.new(0, 4)
+uiList.Parent = playerScroll
+
+-- Ícone compacto quando minimizado
+local miniBtn = Instance.new("TextButton")
+miniBtn.Size = UDim2.new(0, 34, 0, 34)
+miniBtn.Position = frame.Position
+miniBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+miniBtn.Text = "⏹️"
+miniBtn.TextSize = 16
+miniBtn.Font = Enum.Font.GothamBold
+miniBtn.BorderSizePixel = 0
+miniBtn.Visible = false
+miniBtn.Active = true
+miniBtn.Parent = gui
+Instance.new("UICorner", miniBtn).CornerRadius = UDim.new(0, 8)
+
+local miniStroke = Instance.new("UIStroke")
+miniStroke.Color = Color3.fromRGB(255, 130, 0)
+miniStroke.Thickness = 2
+miniStroke.Parent = miniBtn
+
+-- ======================== ARRASTAR ========================
+local function makeDraggable(obj, handle)
+    local dragging = false
+    local dragInput, dragStart, startPos
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = obj.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+makeDraggable(frame, dragBar)
+makeDraggable(listFrame, listDragBar)
+makeDraggable(miniBtn, miniBtn)
+
+-- ======================== LISTA DE PLAYERS ========================
+local function isFriend(plr)
+    local ok, res = pcall(function()
+        return LocalPlayer:IsFriendsWith(plr.UserId)
+    end)
+    return ok and res or false
+end
+
+local function refreshPlayerList()
+    activeCamButtons = {}
+    for _, child in ipairs(playerScroll:GetChildren()) do
+        if child:IsA("Frame") then
+            child:Destroy()
+        end
+    end
+
+    local entries = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            table.insert(entries, {
+                player = plr,
+                friend = isFriend(plr)
+            })
+        end
+    end
+
+    table.sort(entries, function(a, b)
+        if a.friend ~= b.friend then
+            return a.friend
+        end
+        return a.player.Name:lower() < b.player.Name:lower()
+    end)
+
+    for idx, item in ipairs(entries) do
+        local plr = item.player
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 24)
+        row.BackgroundColor3 = Color3.fromRGB(36, 36, 44)
+        row.BorderSizePixel = 0
+        row.LayoutOrder = idx
+        row.Parent = playerScroll
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.Size = UDim2.new(1, -82, 1, 0)
+        nameLbl.Position = UDim2.new(0, 6, 0, 0)
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.Text = plr.Name
+        nameLbl.TextColor3 = item.friend and Color3.fromRGB(70, 220, 110) or Color3.new(1, 1, 1)
+        nameLbl.TextSize = 11
+        nameLbl.Font = Enum.Font.GothamBold
+        nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+        nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        nameLbl.Parent = row
+
+        local rowCamBtn = Instance.new("TextButton")
+        rowCamBtn.Size = UDim2.new(0, 34, 0, 18)
+        rowCamBtn.Position = UDim2.new(1, -76, 0.5, -9)
+        rowCamBtn.BackgroundColor3 = (spectatingPlayer == plr) and Color3.fromRGB(50, 190, 80) or Color3.fromRGB(60, 120, 210)
+        rowCamBtn.Text = "CAM"
+        rowCamBtn.TextColor3 = Color3.new(1, 1, 1)
+        rowCamBtn.TextSize = 9
+        rowCamBtn.Font = Enum.Font.GothamBold
+        rowCamBtn.BorderSizePixel = 0
+        rowCamBtn.Parent = row
+        Instance.new("UICorner", rowCamBtn).CornerRadius = UDim.new(0, 4)
+
+        activeCamButtons[plr] = rowCamBtn
+
+        rowCamBtn.MouseButton1Click:Connect(function()
+            toggleSpectate(plr)
+        end)
+
+        local rowTpBtn = Instance.new("TextButton")
+        rowTpBtn.Size = UDim2.new(0, 34, 0, 18)
+        rowTpBtn.Position = UDim2.new(1, -38, 0.5, -9)
+        rowTpBtn.BackgroundColor3 = Color3.fromRGB(255, 130, 0)
+        rowTpBtn.Text = "TP"
+        rowTpBtn.TextColor3 = Color3.new(1, 1, 1)
+        rowTpBtn.TextSize = 10
+        rowTpBtn.Font = Enum.Font.GothamBold
+        rowTpBtn.BorderSizePixel = 0
+        rowTpBtn.Parent = row
+        Instance.new("UICorner", rowTpBtn).CornerRadius = UDim.new(0, 4)
+
+        rowTpBtn.MouseButton1Click:Connect(function()
+            tpToPlayer(plr)
+        end)
+    end
+
+    local totalHeight = #entries * 28
+    playerScroll.CanvasSize = UDim2.new(0, 0, 0, totalHeight)
+end
+
+-- ======================== MINIMIZAR & BOTÕES ========================
+minBtn.MouseButton1Click:Connect(function()
+    isMinimized = true
+    miniBtn.Position = frame.Position
+    frame.Visible = false
+    listFrame.Visible = false
+    miniBtn.Visible = true
+end)
+
+miniBtn.MouseButton1Click:Connect(function()
+    if not isMinimized then return end
+    isMinimized = false
+    frame.Position = miniBtn.Position
+    miniBtn.Visible = false
+    frame.Visible = true
+    listFrame.Visible = playerListOn
+end)
+
+toggleBtn.MouseButton1Click:Connect(function()
+    tpOnTouch = not tpOnTouch
+    if tpOnTouch then
+        toggleBtn.Text = "TP AO TOQUE: ON"
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(50, 190, 80)
+    else
+        toggleBtn.Text = "TP AO TOQUE: OFF"
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(190, 55, 55)
+    end
+end)
+
+listToggleBtn.MouseButton1Click:Connect(function()
+    playerListOn = not playerListOn
+    if playerListOn then
+        listToggleBtn.Text = "LISTA: ON"
+        listToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 190, 80)
+        refreshPlayerList()
+        listFrame.Visible = not isMinimized
+    else
+        listToggleBtn.Text = "LISTA: OFF"
+        listToggleBtn.BackgroundColor3 = Color3.fromRGB(190, 55, 55)
+        listFrame.Visible = false
+        restoreCamera()
+    end
+end)
+
+Players.PlayerAdded:Connect(function()
+    if playerListOn then
+        refreshPlayerList()
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+    if spectatingPlayer == plr then
+        restoreCamera()
+    end
+    if playerListOn then
+        refreshPlayerList()
+    end
+end)
+
+-- ======================== DETECTAR TOQUE (INCLUINDO LONGE) ========================
+local function isPointNearFrame(pos, guiObj, pad)
+    if not guiObj or not guiObj.Visible then return false end
+    local absPos = guiObj.AbsolutePosition
+    local absSize = guiObj.AbsoluteSize
+    pad = pad or 4
+    return pos.X >= (absPos.X - pad) and pos.X <= (absPos.X + absSize.X + pad)
+        and pos.Y >= (absPos.Y - pad) and pos.Y <= (absPos.Y + absSize.Y + pad)
+end
+
+local function isTouchingUI(pos)
+    return isPointNearFrame(pos, frame, 4)
+        or isPointNearFrame(pos, listFrame, 4)
+        or isPointNearFrame(pos, miniBtn, 4)
+end
+
+local function getCharacterCenterAndRadius(char)
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local head = char:FindFirstChild("Head")
+    local center = (hrp and hrp.Position) or (head and head.Position)
+    if not center then
+        local part = char:FindFirstChildWhichIsA("BasePart")
+        if part then center = part.Position end
+    end
+    if not center then return nil, 0 end
+
+    -- Raio aproximado do corpo inteiro (cabeça aos pés)
+    local _, size = char:GetBoundingBox()
+    local radius = math.max(2.6, (size.Magnitude * 0.42))
+    return center, radius
+end
+
+local function findPlayerAtScreenPos(screenPos)
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+
+    local ray = cam:ViewportPointToRay(screenPos.X, screenPos.Y)
+    local origin = ray.Origin
+    local dir = ray.Direction.Unit
+
+    local bestPlr = nil
+    local bestScore = math.huge
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local center, radius = getCharacterCenterAndRadius(plr.Character)
+            if center then
+                local toCenter = center - origin
+                local proj = toCenter:Dot(dir) -- distância ao longo do raio
+                if proj > 0 and proj <= 4500 then
+                    local closestPoint = origin + (dir * proj)
+                    local perpDist = (center - closestPoint).Magnitude
+
+                    -- Tolerância extra para alvos distantes não falharem por 1-2 studs
+                    local allowedRadius = radius + math.clamp(proj * 0.012, 0.5, 6.0)
+                    if perpDist <= allowedRadius then
+                        -- Prioriza o jogador mais alinhado ao toque
+                        local score = perpDist + (proj * 0.002)
+                        if score < bestScore then
+                            bestScore = score
+                            bestPlr = plr
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return bestPlr
+end
+
+local tapStartPos = nil
+local tapStartTime = 0
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if not tpOnTouch then return end
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if isTouchingUI(input.Position) then return end
+        tapStartPos = input.Position
+        tapStartTime = tick()
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input, processed)
+    if not tpOnTouch then return end
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if not tapStartPos then return end
+        local elapsed = tick() - tapStartTime
+        local dist = (input.Position - tapStartPos).Magnitude
+        local finalPos = input.Position
+        tapStartPos = nil
+
+        if elapsed <= 0.4 and dist <= 22 then
+            local targetPlr = findPlayerAtScreenPos(finalPos)
+            if targetPlr then
+                tpToPlayer(targetPlr)
+            end
+        end
+    end
+end)

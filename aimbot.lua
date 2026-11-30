@@ -86,6 +86,7 @@ end)
 
 local isAimingHead = false
 local lastInputPosition = nil
+local isRotatingScreen = false
 local headshotTimer = 0
 local MyTeamIDs = {}
 local BlockedPlayers = {}
@@ -674,32 +675,167 @@ local function UpdateFeetTracers()
 end
 
 -- ======================================================
--- BARRA VIDA / KILL / ESP / AMIGOS
+-- BARRA VIDA / KILL / ESP / AMIGOS / VISIBILIDADE (GRADES & CARROS)
 -- ======================================================
 local HealthBars = {}
 local HealthVisibilityCache = {}
-local HEALTH_VIS_TTL = 0.1
+local HEALTH_VIS_TTL = 0.08
 
-local function IsPointVisible(origin, targetPos, targetChar)
+local FENCE_KEYWORDS = {
+    "grade", "grades", "fence", "fences", "cerca", "alambrado",
+    "barra", "barras", "bars", "rail", "railing", "corrimao", "corrimão", "portao", "portão"
+}
+
+local VEHICLE_KEYWORDS = {
+    "car", "carro", "carros", "vehicle", "vehicles", "veiculo", "veículos",
+    "moto", "motos", "bike", "caminhao", "caminhão", "truck", "van", "bus", "onibus",
+    "chassis", "wheel", "roda", "rodas", "bodykit", "lataria"
+}
+
+local function NameHasAny(str, list)
+    if not str or str == "" then return false end
+    local lower = string.lower(str)
+    for _, kw in ipairs(list) do
+        if string.find(lower, kw, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function GetPlayerVehicleRoot(player)
+    if not player or not player.Character then return nil end
+    local hum = player.Character:FindFirstChildOfClass("Humanoid")
+    local seat = hum and hum.SeatPart
+    if seat and seat:IsA("BasePart") then
+        local node = seat.Parent
+        local depth = 0
+        while node and depth < 8 and node ~= workspace do
+            if node:IsA("Model") or node:IsA("Folder") then
+                return node
+            end
+            node = node.Parent
+            depth = depth + 1
+        end
+        return seat.Parent
+    end
+    return nil
+end
+
+local function IsPlayerInVehicle(player)
+    return GetPlayerVehicleRoot(player) ~= nil
+end
+
+local function IsFencePart(inst)
+    if not inst or not inst:IsA("BasePart") then return false end
+    if NameHasAny(inst.Name, FENCE_KEYWORDS) then
+        return true
+    end
+    local node = inst.Parent
+    local depth = 0
+    while node and depth < 8 and node ~= workspace do
+        if (node:IsA("Model") or node:IsA("Folder")) and NameHasAny(node.Name, FENCE_KEYWORDS) then
+            return true
+        end
+        node = node.Parent
+        depth = depth + 1
+    end
+    return false
+end
+
+local function IsVehiclePart(inst)
+    if not inst or not inst:IsA("BasePart") then return false end
+    if NameHasAny(inst.Name, VEHICLE_KEYWORDS) then
+        return true
+    end
+    local node = inst.Parent
+    local depth = 0
+    while node and depth < 8 and node ~= workspace do
+        if node:IsA("VehicleSeat") then
+            return true
+        end
+        if node:IsA("Model") then
+            if node:FindFirstChildWhichIsA("VehicleSeat", true) then
+                return true
+            end
+            if NameHasAny(node.Name, VEHICLE_KEYWORDS) then
+                return true
+            end
+        elseif node:IsA("Folder") then
+            if NameHasAny(node.Name, VEHICLE_KEYWORDS) then
+                return true
+            end
+        end
+        node = node.Parent
+        depth = depth + 1
+    end
+    return false
+end
+
+local function IsPointVisible(origin, targetPos, targetChar, targetPlayer)
     if not origin or not targetPos then return false end
     local dir = targetPos - origin
     local dist = dir.Magnitude
     if dist <= 0.05 then return true end
+
+    local targetVehicle = targetPlayer and GetPlayerVehicleRoot(targetPlayer) or nil
+
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
     local ignoreList = {}
     if LocalPlayer.Character then table.insert(ignoreList, LocalPlayer.Character) end
     if targetChar then table.insert(ignoreList, targetChar) end
+    if TracerFolder then table.insert(ignoreList, TracerFolder) end
     rp.FilterDescendantsInstances = ignoreList
     rp.IgnoreWater = true
-    local result = workspace:Raycast(origin, dir, rp)
-    if not result then return true end
-    local hit = result.Instance
-    if hit and hit:IsA("BasePart") then
-        if hit.CanCollide == false and hit.Transparency >= 0.8 then
+
+    local currentOrigin = origin
+    local remainingDist = dist
+    local steps = 0
+
+    while remainingDist > 0.05 and steps < 8 do
+        steps = steps + 1
+        local stepDir = (targetPos - currentOrigin)
+        local stepDist = stepDir.Magnitude
+        if stepDist <= 0.05 then return true end
+
+        local result = workspace:Raycast(currentOrigin, stepDir, rp)
+        if not result then
             return true
         end
+
+        local hit = result.Instance
+        if not hit or not hit:IsA("BasePart") then
+            return false
+        end
+
+        if IsFencePart(hit) then
+            return false
+        end
+
+        if targetVehicle and hit:IsDescendantOf(targetVehicle) then
+            table.insert(ignoreList, hit)
+            rp.FilterDescendantsInstances = ignoreList
+            currentOrigin = result.Position + stepDir.Unit * 0.05
+            remainingDist = (targetPos - currentOrigin).Magnitude
+        elseif IsVehiclePart(hit) then
+            return false
+        else
+            local isPureGlassOrEffect = (not hit.CanCollide) and (hit.Transparency >= 0.92)
+                and (not string.find(string.lower(hit.Name), "wall"))
+                and (not string.find(string.lower(hit.Name), "parede"))
+
+            if isPureGlassOrEffect then
+                table.insert(ignoreList, hit)
+                rp.FilterDescendantsInstances = ignoreList
+                currentOrigin = result.Position + stepDir.Unit * 0.05
+                remainingDist = (targetPos - currentOrigin).Magnitude
+            else
+                return false
+            end
+        end
     end
+
     return false
 end
 
@@ -711,7 +847,7 @@ local function IsHeadVisible(player)
     if not char or not head then return false end
     local cache = HealthVisibilityCache[player]
     if cache and tick() - cache.time < HEALTH_VIS_TTL then return cache.visible end
-    local visible = IsPointVisible(Camera.CFrame.Position, head.Position, char)
+    local visible = IsPointVisible(Camera.CFrame.Position, head.Position, char, player)
     HealthVisibilityCache[player] = { visible = visible, time = tick() }
     return visible
 end
@@ -953,14 +1089,17 @@ local function CreateAFrame(player)
     bgui.LightInfluence = 0
     bgui.ResetOnSpawn = false
     local frame = Instance.new("Frame", bgui)
+    frame.Name = "BadgeFrame"
     frame.Size = UDim2.new(1, 0, 1, 0)
     frame.BackgroundColor3 = Color3.fromRGB(0, 220, 0)
     frame.BorderSizePixel = 0
     Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
     local st = Instance.new("UIStroke", frame)
+    st.Name = "BadgeStroke"
     st.Thickness = 2
     st.Color = Color3.fromRGB(0, 90, 0)
     local lbl = Instance.new("TextLabel", frame)
+    lbl.Name = "BadgeLabel"
     lbl.Size = UDim2.new(1, 0, 1, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = "A"
@@ -977,10 +1116,20 @@ local function UpdateFriendMarkers()
             local isFriend = IsRobloxFriend(player)
             local char = player.Character
             local head = char and char:FindFirstChild("Head")
-            if isFriend and Config.ShowFriendMarker and head and char:FindFirstChildOfClass("Humanoid") then
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if isFriend and Config.ShowFriendMarker and head and hum then
                 local bgui = AFrames[player] or CreateAFrame(player)
                 if bgui.Adornee ~= head then bgui.Adornee = head end
                 bgui.StudsOffset = Vector3.new(0, Config.HealthBarHeight + 0.6, 0)
+                local frame = bgui:FindFirstChild("BadgeFrame")
+                local st = frame and frame:FindFirstChild("BadgeStroke")
+                local isDead = hum.Health <= 0
+                if frame then
+                    frame.BackgroundColor3 = isDead and Color3.fromRGB(255, 140, 0) or Color3.fromRGB(0, 220, 0)
+                end
+                if st then
+                    st.Color = isDead and Color3.fromRGB(130, 55, 0) or Color3.fromRGB(0, 90, 0)
+                end
                 bgui.Enabled = true
             elseif AFrames[player] then
                 AFrames[player].Enabled = false
@@ -1116,12 +1265,11 @@ local function IsPlayerMyTeammate(tp)
 end
 
 -- ======================================================
--- FLICK / MANUAL RELEASE / THREATS
+-- CÍRCULO AZUL (FOV_STICKY) DESGRUDA AO GIRAR TELA E SAIR DO CÍRCULO
 -- ======================================================
 local DamageThreats = {}
 local CurrentTarget = nil
 local ManualRelease = {}
-local dragAccum = 0
 
 local function IsManuallyReleased(p)
     local until_t = ManualRelease[p]
@@ -1129,30 +1277,33 @@ local function IsManuallyReleased(p)
     return false
 end
 
+local function ReleaseTargetNow(p)
+    if not p then return end
+    ManualRelease[p] = tick() + (Config.ManualReleaseTime or 2.0)
+    DamageThreats[p] = nil
+    if CurrentTarget == p then
+        CurrentTarget = nil
+    end
+end
+
 UserInputService.InputBegan:Connect(function(i, gp)
     if gp or RobloxMenuOpen then return end
     if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
         lastInputPosition = i.Position
-        dragAccum = 0
+        isRotatingScreen = true
     end
 end)
 
 UserInputService.InputChanged:Connect(function(i, gp)
     if gp or RobloxMenuOpen then return end
-    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType.Touch then
         if lastInputPosition and (lastInputPosition.Y - i.Position.Y) > 15 then
             isAimingHead = true
             headshotTimer = tick() + Config.HeadDelay
         end
         lastInputPosition = i.Position
-        if i.Delta and CurrentTarget then
-            dragAccum = dragAccum + i.Delta.Magnitude
-            if dragAccum >= Config.FOV_Sticky then
-                ManualRelease[CurrentTarget] = tick() + (Config.ManualReleaseTime or 2.0)
-                DamageThreats[CurrentTarget] = nil
-                CurrentTarget = nil
-                dragAccum = 0
-            end
+        if i.Delta and i.Delta.Magnitude > 0.25 then
+            isRotatingScreen = true
         end
     end
 end)
@@ -1161,6 +1312,7 @@ UserInputService.InputEnded:Connect(function(i)
     if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
         lastInputPosition = nil
         isAimingHead = false
+        isRotatingScreen = false
     end
 end)
 
@@ -1182,7 +1334,8 @@ local function IsVisible(part)
     if char and not char:IsA("Model") then
         char = char:FindFirstAncestorOfClass("Model")
     end
-    return IsPointVisible(Camera.CFrame.Position, part.Position, char)
+    local ownerPlayer = char and Players:GetPlayerFromCharacter(char) or nil
+    return IsPointVisible(Camera.CFrame.Position, part.Position, char, ownerPlayer)
 end
 
 local function IsPlayerClearlyVisible(p)
@@ -1191,22 +1344,29 @@ local function IsPlayerClearlyVisible(p)
     local char = p.Character
     local camPos = Camera.CFrame.Position
 
-    local candidates = {}
-    local head = char:FindFirstChild("Head")
+    if IsPlayerInVehicle(p) then
+        return true
+    end
+
+    local primaryPart = char:FindFirstChild(Config.AimPart)
+        or char:FindFirstChild("Head")
+        or char:FindFirstChild("UpperTorso")
+        or char:FindFirstChild("Torso")
+        or char:FindFirstChild("HumanoidRootPart")
+
+    if not primaryPart then return false end
+
+    if IsPointVisible(camPos, primaryPart.Position, char, p) then
+        return true
+    end
+
     local root = char:FindFirstChild("HumanoidRootPart")
-    local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-    local aimPart = char:FindFirstChild(Config.AimPart)
-
-    if head then table.insert(candidates, head.Position) end
-    if aimPart then table.insert(candidates, aimPart.Position) end
-    if torso then table.insert(candidates, torso.Position) end
-    if root then table.insert(candidates, root.Position) end
-
-    for _, pos in ipairs(candidates) do
-        if IsPointVisible(camPos, pos, char) then
+    if root and root ~= primaryPart then
+        if IsPointVisible(camPos, root.Position, char, p) then
             return true
         end
     end
+
     return false
 end
 
@@ -1241,7 +1401,7 @@ local function IsArmedTargetValid(p)
     if IsInSafeZone(p) then return false end
     if IsPlayerMyTeammate(p) then return false end
     if not HasWeaponInHand(p) then return false end
-    if not IsPlayerClearlyVisible(p) then return false end
+    if Config.IgnoreWalls and not IsPlayerClearlyVisible(p) then return false end
     return true
 end
 
@@ -1267,6 +1427,21 @@ local function IsThreatValid(p)
     if IsInSafeZone(p) then return false end
     if IsPlayerMyTeammate(p) then return false end
     return true
+end
+
+local function GetStickyCircleStatus(p)
+    Camera = workspace.CurrentCamera
+    if not p or not p.Character or not Camera then return math.huge, false end
+    local part = p.Character:FindFirstChild(Config.AimPart)
+        or p.Character:FindFirstChild("Head")
+        or p.Character:FindFirstChild("HumanoidRootPart")
+    if not part then return math.huge, false end
+    local sp, on = Camera:WorldToViewportPoint(part.Position)
+    if not on then return math.huge, false end
+    local c = Camera.ViewportSize / 2
+    local distFromCenter = Vector2.new(sp.X - c.X, sp.Y - c.Y).Magnitude
+    local stickyRadius = math.max(5, tonumber(Config.FOV_Sticky) or 45)
+    return distFromCenter, (distFromCenter <= stickyRadius)
 end
 
 local function GetScreenDistanceToPlayer(p)
@@ -1339,7 +1514,7 @@ local function UpdateAllArmedLabels()
             if myRoot and hrp then
                 inRange = ((hrp.Position - myRoot.Position).Magnitude <= Config.MaxDistance)
             end
-            local visible = IsPlayerClearlyVisible(p)
+            local visible = (not Config.IgnoreWalls) or IsPlayerClearlyVisible(p)
             if hasWep and visible and inRange and head and hum and hum.Health > 0 and not IsPlayerMyTeammate(p) and not IsInSafeZone(p) then
                 local bgui = GetArmedLabel(p)
                 if bgui.Adornee ~= head then bgui.Adornee = head end
@@ -1592,7 +1767,7 @@ if LocalPlayer.Character then HookDamageDetection(LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(HookDamageDetection)
 
 -- ======================================================
--- TARGETING (SÓ ARMADOS NÃO TRAVA ATRÁS DE PAREDE)
+-- TARGETING (DESGRUDA QUANDO GIRA TELA E PLAYER SAI DO CÍRCULO AZUL)
 -- ======================================================
 local function GetThreatTarget()
     if next(DamageThreats) then
@@ -1610,9 +1785,14 @@ end
 
 local function FindArmedTarget(maxScreenRadius)
     if CurrentTarget and IsArmedTargetValid(CurrentTarget) and not IsManuallyReleased(CurrentTarget) then
-        local d, on = GetScreenDistanceToPlayer(CurrentTarget)
-        if on and (not maxScreenRadius or d <= maxScreenRadius) then
-            return CurrentTarget, "armed_sticky"
+        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
+        if isRotatingScreen and not insideSticky then
+            ReleaseTargetNow(CurrentTarget)
+        else
+            local d, on = GetScreenDistanceToPlayer(CurrentTarget)
+            if on and (not maxScreenRadius or d <= maxScreenRadius) then
+                return CurrentTarget, "armed_sticky"
+            end
         end
     end
 
@@ -1635,8 +1815,15 @@ end
 
 local function GetNormalTarget()
     if CurrentTarget and IsTargetValid(CurrentTarget) and not IsManuallyReleased(CurrentTarget) then
-        local d, on = GetScreenDistanceToPlayer(CurrentTarget)
-        if on and d <= Config.FOV_Sticky then return CurrentTarget, "sticky" end
+        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
+        if isRotatingScreen and not insideSticky then
+            ReleaseTargetNow(CurrentTarget)
+        else
+            local d, on = GetScreenDistanceToPlayer(CurrentTarget)
+            if on and insideSticky then
+                return CurrentTarget, "sticky"
+            end
+        end
     end
 
     local best, bestD = nil, Config.FOV
@@ -1654,7 +1841,16 @@ end
 
 local function GetTarget()
     local t, s = GetThreatTarget()
-    if t then return t, s end
+    if t then
+        if isRotatingScreen then
+            local _, insideSticky = GetStickyCircleStatus(t)
+            if not insideSticky then
+                ReleaseTargetNow(t)
+                t, s = nil, nil
+            end
+        end
+        if t then return t, s end
+    end
 
     if Config.ArmedLockEnabled then
         local armedP, armedS = FindArmedTarget(nil)
@@ -1761,7 +1957,7 @@ TracerBtn.MouseButton1Click:Connect(function()
     SaveConfig()
 end)
 TeamBtn.MouseButton1Click:Connect(function() Config.IgnoreTeam = not Config.IgnoreTeam FriendCache = {} FriendCacheTime = 0 UpdateVisuals() SaveConfig() end)
-WallBtn.MouseButton1Click:Connect(function() Config.IgnoreWalls = not Config.IgnoreWalls UpdateVisuals() SaveConfig() end)
+WallBtn.MouseButton1Click:Connect(function() Config.IgnoreWalls = not Config.IgnoreWalls CurrentTarget = nil UpdateVisuals() SaveConfig() end)
 HealthBtn.MouseButton1Click:Connect(function() Config.ShowHealth = not Config.ShowHealth UpdateVisuals() SaveConfig() end)
 FriendListBtn.MouseButton1Click:Connect(function()
     ListFrame.Visible = not ListFrame.Visible
@@ -1890,7 +2086,7 @@ PartBtn.MouseButton1Click:Connect(function()
 end)
 
 FovBox.FocusLost:Connect(function() local n = tonumber(FovBox.Text) if n and n > 5 then Config.FOV = n UpdateFovVisuals() SaveConfig() else FovBox.Text = tostring(Config.FOV) end end)
-StickyBox.FocusLost:Connect(function() local n = tonumber(StickyBox.Text) if n and n > 5 then Config.FOV_Sticky = n UpdateFovVisuals() SaveConfig() else StickyBox.Text = tostring(Config.FOV_Sticky) end end)
+StickyBox.FocusLost:Connect(function() local n = tonumber(StickyBox.Text) if n and n >= 5 then Config.FOV_Sticky = n UpdateFovVisuals() SaveConfig() else StickyBox.Text = tostring(Config.FOV_Sticky) end end)
 FovWidthBox.FocusLost:Connect(function() local n = tonumber(FovWidthBox.Text) if n and n >= 10 then Config.FOVWidth = n UpdateFovVisuals() SaveConfig() else FovWidthBox.Text = tostring(Config.FOVWidth) end end)
 FovHeightBox.FocusLost:Connect(function() local n = tonumber(FovHeightBox.Text) if n and n >= 10 then Config.FOVHeight = n UpdateFovVisuals() SaveConfig() else FovHeightBox.Text = tostring(Config.FOVHeight) end end)
 MaxDistBox.FocusLost:Connect(function() local n = tonumber(MaxDistBox.Text) if n and n > 0 then Config.MaxDistance = n SaveConfig() else MaxDistBox.Text = tostring(Config.MaxDistance) end end)
@@ -2000,6 +2196,14 @@ RunService.RenderStepped:Connect(function()
     local ttl = Config.DamageThreatTime or 4
     for p, t in pairs(DamageThreats) do
         if now - t.startTime > ttl then DamageThreats[p] = nil end
+    end
+
+    -- Se estiver girando a tela e o alvo atual saiu do círculo azul claro, desgruda na hora
+    if CurrentTarget and isRotatingScreen then
+        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
+        if not insideSticky then
+            ReleaseTargetNow(CurrentTarget)
+        end
     end
 
     local targetPlayer, source = nil, nil

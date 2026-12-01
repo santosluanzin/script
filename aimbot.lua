@@ -1270,6 +1270,7 @@ end
 local DamageThreats = {}
 local CurrentTarget = nil
 local ManualRelease = {}
+local activeTouch = nil
 
 local function IsManuallyReleased(p)
     local until_t = ManualRelease[p]
@@ -1287,16 +1288,23 @@ local function ReleaseTargetNow(p)
 end
 
 UserInputService.InputBegan:Connect(function(i, gp)
-    if gp or RobloxMenuOpen then return end
-    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-        lastInputPosition = i.Position
-        isRotatingScreen = true
+    if RobloxMenuOpen then return end
+    if i.UserInputType == Enum.UserInputType.MouseButton1 then
+        if not gp then
+            lastInputPosition = i.Position
+            isRotatingScreen = true
+        end
+    elseif i.UserInputType == Enum.UserInputType.Touch then
+        if not gp or (Camera and i.Position.X > (Camera.ViewportSize.X * 0.35)) then
+            activeTouch = i
+            lastInputPosition = i.Position
+        end
     end
 end)
 
 UserInputService.InputChanged:Connect(function(i, gp)
-    if gp or RobloxMenuOpen then return end
-    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+    if RobloxMenuOpen then return end
+    if i.UserInputType == Enum.UserInputType.MouseMovement then
         if lastInputPosition and (lastInputPosition.Y - i.Position.Y) > 15 then
             isAimingHead = true
             headshotTimer = tick() + Config.HeadDelay
@@ -1305,14 +1313,29 @@ UserInputService.InputChanged:Connect(function(i, gp)
         if i.Delta and i.Delta.Magnitude > 0.25 then
             isRotatingScreen = true
         end
+    elseif i.UserInputType == Enum.UserInputType.Touch and (i == activeTouch or activeTouch == nil) then
+        if lastInputPosition then
+            local delta = i.Position - lastInputPosition
+            if (-delta.Y) > 15 then
+                isAimingHead = true
+                headshotTimer = tick() + Config.HeadDelay
+            end
+            if delta.Magnitude > 3 then
+                isRotatingScreen = true
+            end
+        end
+        lastInputPosition = i.Position
     end
 end)
 
 UserInputService.InputEnded:Connect(function(i)
     if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-        lastInputPosition = nil
-        isAimingHead = false
-        isRotatingScreen = false
+        if i == activeTouch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+            activeTouch = nil
+            lastInputPosition = nil
+            isAimingHead = false
+            isRotatingScreen = false
+        end
     end
 end)
 
@@ -1784,7 +1807,6 @@ local function GetThreatTarget()
 end
 
 local function FindArmedTarget(maxScreenRadius)
-    -- Se já existe um alvo atual válido e não foi solto, mantém ele sem puxar para outro
     if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
         local valid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
         if valid then
@@ -1799,7 +1821,6 @@ local function FindArmedTarget(maxScreenRadius)
         end
     end
 
-    -- Só escolhe um novo alvo armado quando não há ninguém grudado
     local bestArmed, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and IsArmedTargetValid(p) and not IsManuallyReleased(p) then
@@ -1843,7 +1864,6 @@ local function GetNormalTarget()
 end
 
 local function GetTarget()
-    -- 1. Se já está grudado em alguém válido, NÃO troca para outro alvo
     if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
         local stillValid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
         if stillValid then
@@ -1859,7 +1879,6 @@ local function GetTarget()
         end
     end
 
-    -- 2. Só busca novo alvo quando NÃO está grudado em ninguém
     if Config.ArmedLockEnabled then
         local armedP, armedS = FindArmedTarget(nil)
         if armedP then return armedP, armedS end
@@ -2221,7 +2240,7 @@ RunService.RenderStepped:Connect(function()
         if now - t.startTime > ttl then DamageThreats[p] = nil end
     end
 
-    -- Se estiver girando a tela e o alvo atual saiu do círculo azul claro, desgruda na hora
+    -- Se o jogador deslizar o dedo/mouse e o alvo sair do círculo azul claro, solta na hora
     if CurrentTarget and isRotatingScreen then
         local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
         if not insideSticky then
@@ -2264,6 +2283,37 @@ RunService.RenderStepped:Connect(function()
         return
     end
 
+    local targetPart = nil
+    local aimingNeck = (Config.AimPart == "Neck")
+    local isHeadshot = isAimingHead and tick() < headshotTimer
+
+    if aimingNeck then
+        if isHeadshot then
+            targetPart = targetPlayer.Character:FindFirstChild("Head")
+        end
+        if not targetPart then
+            local torso = targetPlayer.Character:FindFirstChild("UpperTorso") or targetPlayer.Character:FindFirstChild("Torso")
+            if torso then
+                local ncf = torso.CFrame * CFrame.new(0, torso.Size.Y / 2.5, 0)
+                targetPart = { Position = ncf.Position, AssemblyLinearVelocity = torso.AssemblyLinearVelocity }
+            end
+        end
+    end
+
+    if not targetPart then
+        targetPart = targetPlayer.Character:FindFirstChild(Config.AimPart)
+            or targetPlayer.Character:FindFirstChild("Head")
+            or targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+    end
+
+    if not targetPart then
+        CurrentTarget = nil
+        DestroyLockRing()
+        TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF (Vigiando...)"
+        TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
+        return
+    end
+
     CurrentTarget = targetPlayer
     UpdateLockRing(targetPlayer)
     local d3 = math.floor(GetPlayerDistance3D(targetPlayer))
@@ -2282,50 +2332,31 @@ RunService.RenderStepped:Connect(function()
         TargetInfo.TextColor3 = Color3.fromRGB(255, 180, 60)
     end
 
-    local targetPart
-    local aimingNeck = (Config.AimPart == "Neck")
-    local isHeadshot = isAimingHead and tick() < headshotTimer
-    if aimingNeck then
-        if isHeadshot then
-            targetPart = targetPlayer.Character:FindFirstChild("Head")
-        else
-            local torso = targetPlayer.Character:FindFirstChild("UpperTorso") or targetPlayer.Character:FindFirstChild("Torso")
-            if torso then
-                local ncf = torso.CFrame * CFrame.new(0, torso.Size.Y / 2.5, 0)
-                targetPart = { Position = ncf.Position, AssemblyLinearVelocity = torso.AssemblyLinearVelocity }
-            end
+    local vel = targetPart.AssemblyLinearVelocity or Vector3.zero
+    local camPos = Camera.CFrame.Position
+    local rDist = (targetPart.Position - camPos).Magnitude
+    local pred = Config.Prediction
+    if rDist < 30 then pred = Config.Prediction * 0.3
+    elseif rDist < 70 then pred = Config.Prediction * 0.7 end
+    local predictedPos = targetPart.Position + (vel * pred)
+    if aimingNeck and isHeadshot then
+        local h = targetPlayer.Character:FindFirstChild("Head")
+        if h then
+            local top = h.Position + Vector3.new(0, h.Size.Y / 2, 0)
+            local cur = (predictedPos - camPos).Unit
+            if (camPos + cur * rDist).Y > top.Y then predictedPos = top end
         end
-    else
-        targetPart = targetPlayer.Character:FindFirstChild(Config.AimPart) or targetPlayer.Character:FindFirstChild("HumanoidRootPart")
     end
-
-    if targetPart then
-        local vel = targetPart.AssemblyLinearVelocity or Vector3.zero
-        local camPos = Camera.CFrame.Position
-        local rDist = (targetPart.Position - camPos).Magnitude
-        local pred = Config.Prediction
-        if rDist < 30 then pred = Config.Prediction * 0.3
-        elseif rDist < 70 then pred = Config.Prediction * 0.7 end
-        local predictedPos = targetPart.Position + (vel * pred)
-        if aimingNeck and isHeadshot then
-            local h = targetPlayer.Character:FindFirstChild("Head")
-            if h then
-                local top = h.Position + Vector3.new(0, h.Size.Y / 2, 0)
-                local cur = (predictedPos - camPos).Unit
-                if (camPos + cur * rDist).Y > top.Y then predictedPos = top end
-            end
-        end
-        local aimDir = (predictedPos - camPos).Unit
-        local targetCF = CFrame.new(camPos, camPos + aimDir)
-        local lerpAmount = Config.Enabled and Config.Smoothness or 0.15
-        if source == "damage" or source == "armed" or source == "armed_sticky" then
-            local lookDot = Camera.CFrame.LookVector:Dot(aimDir)
-            if lookDot < 0.85 then lerpAmount = 0.65
-            elseif lookDot < 0.95 then lerpAmount = 0.45
-            elseif lookDot < 0.98 then lerpAmount = 0.32 end
-        end
-        Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
+    local aimDir = (predictedPos - camPos).Unit
+    local targetCF = CFrame.new(camPos, camPos + aimDir)
+    local lerpAmount = Config.Enabled and Config.Smoothness or 0.15
+    if source == "damage" or source == "armed" or source == "armed_sticky" then
+        local lookDot = Camera.CFrame.LookVector:Dot(aimDir)
+        if lookDot < 0.85 then lerpAmount = 0.65
+        elseif lookDot < 0.95 then lerpAmount = 0.45
+        elseif lookDot < 0.98 then lerpAmount = 0.32 end
     end
+    Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
 end)
 
 RunService.Heartbeat:Connect(function()

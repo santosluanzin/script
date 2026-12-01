@@ -1,5 +1,5 @@
 -- ======================================================
--- SCRIPT: Respect Arena Aimbot - Camera Turn & Lock Fix
+-- SCRIPT: Respect Arena Aimbot - Tempo Retorno Só no Giro de Armados
 -- ======================================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -14,7 +14,7 @@ local Config = {
     Enabled = false, AimPart = "Neck", FOV = 25, FOV_Sticky = 45, MaxDistance = 100,
     FOVShape = "ROUND", FOVWidth = 50, FOVHeight = 50, HideFOVs = false,
     TracerEnabled = false, TracerMaxDistance = 500,
-    Smoothness = 0.15, Prediction = 0.08, Locked = false, IgnoreTeam = true,
+    Smoothness = 0.25, Prediction = 0.08, Locked = false, IgnoreTeam = true,
     IgnoreWalls = false, ShowHealth = false, CameraForce = false, CameraOffsetRight = 2.5,
     LockScreenEnabled = false, LockScreenFixed = false, AutoPromptEnabled = false,
     AutoPromptFixed = false, LockBtnX = 0.15, LockBtnY = 0.4, PromptBtnX = 0.7,
@@ -26,7 +26,7 @@ local Config = {
     BulletHoleRadius = 60, BulletHoleShooterDist = 800, SoundRadius = 200, SoundShooterDist = 500,
     ThreatMaxDistance = 1500,
     ArmedLockEnabled = false, ShowArmedLabel = true,
-    ManualReleaseTime = 2.0,
+    ManualReleaseTime = 0,
 }
 
 local function SaveConfig()
@@ -245,7 +245,7 @@ MainFrame.Active = true
 local Title = Instance.new("TextLabel", MainFrame)
 Title.Size = UDim2.new(1, 0, 0, 30)
 Title.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-Title.Text = "  Respect Arena Aimbot"
+Title.Text = "  Respect Arena Aimbot - SOLTA FOV"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Font = Enum.Font.SourceSansBold
@@ -675,7 +675,7 @@ local function UpdateFeetTracers()
 end
 
 -- ======================================================
--- BARRA VIDA / KILL / ESP / AMIGOS / VISIBILIDADE (GRADES & CARROS)
+-- BARRA VIDA / KILL / ESP / AMIGOS / VISIBILIDADE (CARROS PERMITIDOS)
 -- ======================================================
 local HealthBars = {}
 local HealthVisibilityCache = {}
@@ -684,12 +684,6 @@ local HEALTH_VIS_TTL = 0.08
 local FENCE_KEYWORDS = {
     "grade", "grades", "fence", "fences", "cerca", "alambrado",
     "barra", "barras", "bars", "rail", "railing", "corrimao", "corrimão", "portao", "portão"
-}
-
-local VEHICLE_KEYWORDS = {
-    "car", "carro", "carros", "vehicle", "vehicles", "veiculo", "veículos",
-    "moto", "motos", "bike", "caminhao", "caminhão", "truck", "van", "bus", "onibus",
-    "chassis", "wheel", "roda", "rodas", "bodykit", "lataria"
 }
 
 local function NameHasAny(str, list)
@@ -743,42 +737,15 @@ local function IsFencePart(inst)
     return false
 end
 
-local function IsVehiclePart(inst)
-    if not inst or not inst:IsA("BasePart") then return false end
-    if NameHasAny(inst.Name, VEHICLE_KEYWORDS) then
-        return true
-    end
-    local node = inst.Parent
-    local depth = 0
-    while node and depth < 8 and node ~= workspace do
-        if node:IsA("VehicleSeat") then
-            return true
-        end
-        if node:IsA("Model") then
-            if node:FindFirstChildWhichIsA("VehicleSeat", true) then
-                return true
-            end
-            if NameHasAny(node.Name, VEHICLE_KEYWORDS) then
-                return true
-            end
-        elseif node:IsA("Folder") then
-            if NameHasAny(node.Name, VEHICLE_KEYWORDS) then
-                return true
-            end
-        end
-        node = node.Parent
-        depth = depth + 1
-    end
-    return false
-end
-
 local function IsPointVisible(origin, targetPos, targetChar, targetPlayer)
     if not origin or not targetPos then return false end
     local dir = targetPos - origin
     local dist = dir.Magnitude
     if dist <= 0.05 then return true end
 
-    local targetVehicle = targetPlayer and GetPlayerVehicleRoot(targetPlayer) or nil
+    if targetPlayer and IsPlayerInVehicle(targetPlayer) then
+        return true
+    end
 
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
@@ -813,26 +780,17 @@ local function IsPointVisible(origin, targetPos, targetChar, targetPlayer)
             return false
         end
 
-        if targetVehicle and hit:IsDescendantOf(targetVehicle) then
+        local isPureGlassOrEffect = (not hit.CanCollide) and (hit.Transparency >= 0.92)
+            and (not string.find(string.lower(hit.Name), "wall"))
+            and (not string.find(string.lower(hit.Name), "parede"))
+
+        if isPureGlassOrEffect then
             table.insert(ignoreList, hit)
             rp.FilterDescendantsInstances = ignoreList
             currentOrigin = result.Position + stepDir.Unit * 0.05
             remainingDist = (targetPos - currentOrigin).Magnitude
-        elseif IsVehiclePart(hit) then
-            return false
         else
-            local isPureGlassOrEffect = (not hit.CanCollide) and (hit.Transparency >= 0.92)
-                and (not string.find(string.lower(hit.Name), "wall"))
-                and (not string.find(string.lower(hit.Name), "parede"))
-
-            if isPureGlassOrEffect then
-                table.insert(ignoreList, hit)
-                rp.FilterDescendantsInstances = ignoreList
-                currentOrigin = result.Position + stepDir.Unit * 0.05
-                remainingDist = (targetPos - currentOrigin).Magnitude
-            else
-                return false
-            end
+            return false
         end
     end
 
@@ -1265,28 +1223,27 @@ local function IsPlayerMyTeammate(tp)
 end
 
 -- ======================================================
--- CÍRCULO AZUL (FOV_STICKY) DESGRUDA AO GIRAR TELA E SAIR DO CÍRCULO
+-- TEMPO RETORNO EXCLUSIVO DO GIRO QUANDO SÓ ARMADOS ESTÁ ON
 -- ======================================================
 local DamageThreats = {}
 local CurrentTarget = nil
-local ManualRelease = {}
+local ArmedTurnCooldown = {}
 local activeTouch = nil
-local lastAimAppliedLook = nil
 
-local function IsManuallyReleased(p)
-    local until_t = ManualRelease[p]
-    if until_t and tick() < until_t then return true end
-    return false
+local function StartArmedTurnReturn(p)
+    if not p or not Config.ArmedLockEnabled then return end
+    local retTime = tonumber(Config.ManualReleaseTime) or 0
+    if retTime > 0 then
+        ArmedTurnCooldown[p] = tick() + retTime
+    end
 end
 
-local function ReleaseTargetNow(p)
-    if not p then return end
-    ManualRelease[p] = tick() + (Config.ManualReleaseTime or 2.0)
-    DamageThreats[p] = nil
-    if CurrentTarget == p then
-        CurrentTarget = nil
-    end
-    lastAimAppliedLook = nil
+local function IsArmedTurnPaused(p)
+    if not p or not Config.ArmedLockEnabled then return false end
+    local retTime = tonumber(Config.ManualReleaseTime) or 0
+    if retTime <= 0 then return false end
+    local until_t = ArmedTurnCooldown[p]
+    return until_t and tick() < until_t
 end
 
 UserInputService.InputBegan:Connect(function(i, gp)
@@ -1300,6 +1257,7 @@ UserInputService.InputBegan:Connect(function(i, gp)
         if not gp or (Camera and i.Position.X > (Camera.ViewportSize.X * 0.35)) then
             activeTouch = i
             lastInputPosition = i.Position
+            isRotatingScreen = true
         end
     end
 end)
@@ -1312,7 +1270,7 @@ UserInputService.InputChanged:Connect(function(i, gp)
             headshotTimer = tick() + Config.HeadDelay
         end
         lastInputPosition = i.Position
-        if i.Delta and i.Delta.Magnitude > 0.25 then
+        if i.Delta and i.Delta.Magnitude > 0.1 then
             isRotatingScreen = true
         end
     elseif i.UserInputType == Enum.UserInputType.Touch and (i == activeTouch or activeTouch == nil) then
@@ -1322,7 +1280,7 @@ UserInputService.InputChanged:Connect(function(i, gp)
                 isAimingHead = true
                 headshotTimer = tick() + Config.HeadDelay
             end
-            if delta.Magnitude > 3 then
+            if delta.Magnitude > 0.5 then
                 isRotatingScreen = true
             end
         end
@@ -1366,12 +1324,9 @@ end
 local function IsPlayerClearlyVisible(p)
     Camera = workspace.CurrentCamera
     if not p or not p.Character or not Camera then return false end
+    if IsPlayerInVehicle(p) then return true end
     local char = p.Character
     local camPos = Camera.CFrame.Position
-
-    if IsPlayerInVehicle(p) then
-        return true
-    end
 
     local primaryPart = char:FindFirstChild(Config.AimPart)
         or char:FindFirstChild("Head")
@@ -1413,6 +1368,7 @@ local function IsTargetValid(p)
     if GetPlayerDistance3D(p) > Config.MaxDistance then return false end
     if IsInSafeZone(p) then return false end
     if IsPlayerMyTeammate(p) then return false end
+    if IsPlayerInVehicle(p) then return true end
     if Config.IgnoreWalls and not IsPlayerClearlyVisible(p) then return false end
     return true
 end
@@ -1426,6 +1382,7 @@ local function IsArmedTargetValid(p)
     if IsInSafeZone(p) then return false end
     if IsPlayerMyTeammate(p) then return false end
     if not HasWeaponInHand(p) then return false end
+    if IsPlayerInVehicle(p) then return true end
     if Config.IgnoreWalls and not IsPlayerClearlyVisible(p) then return false end
     return true
 end
@@ -1440,7 +1397,7 @@ local function IsThreatTargetValid(p)
         or p.Character:FindFirstChild("HumanoidRootPart")
         or p.Character:FindFirstChild("Head")
     if not anyPart then return false end
-    if GetPlayerDistance3D(p) > (Config.ThreatMaxDistance or 1500) then return false end
+    if GetPlayerDistance3D(p) > Config.MaxDistance then return false end
     return true
 end
 
@@ -1448,7 +1405,7 @@ local function IsThreatValid(p)
     if not p or not p.Character then return false end
     local h = p.Character:FindFirstChildOfClass("Humanoid")
     if not h or h.Health <= 0 then return false end
-    if GetPlayerDistance3D(p) > 800 then return false end
+    if GetPlayerDistance3D(p) > Config.MaxDistance then return false end
     if IsInSafeZone(p) then return false end
     if IsPlayerMyTeammate(p) then return false end
     return true
@@ -1636,7 +1593,7 @@ local function FindShooterFromDamage()
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if hrp then
                 local dist = (hrp.Position - myPos).Magnitude
-                if dist <= 400 then
+                if dist <= Config.MaxDistance then
                     local score = -dist
                     if HasWeaponInHand(p) then
                         local pHum = char:FindFirstChildOfClass("Humanoid")
@@ -1745,7 +1702,7 @@ local function OnShotSoundPlayed(sound)
         end
     end
     local shooter = FindNearestShooterByPosition(nil, 0, 9999)
-    if shooter and GetPlayerDistance3D(shooter) < 200 then
+    if shooter and GetPlayerDistance3D(shooter) < Config.MaxDistance then
         DamageThreats[shooter] = { startTime = tick(), angle = 0, distance = 0, fromDamage = true, reason = "sound_nopos" }
     end
 end
@@ -1792,13 +1749,13 @@ if LocalPlayer.Character then HookDamageDetection(LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(HookDamageDetection)
 
 -- ======================================================
--- TARGETING (SOLTA NA HORA AO TIRAR DO FOV AZUL)
+-- TARGETING (SEM BLOQUEAR AIMBOT)
 -- ======================================================
 local function GetThreatTarget()
     if next(DamageThreats) then
         local bestP, bestTime = nil, -math.huge
         for p, t in pairs(DamageThreats) do
-            if IsThreatTargetValid(p) and not IsManuallyReleased(p) and t.startTime > bestTime then
+            if IsThreatTargetValid(p) and t.startTime > bestTime then
                 bestTime = t.startTime
                 bestP = p
             end
@@ -1808,32 +1765,32 @@ local function GetThreatTarget()
     return nil, nil
 end
 
-local function FindArmedTarget(maxScreenRadius)
-    if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
-        local valid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
-        if valid then
-            local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-            if not insideSticky then
-                ReleaseTargetNow(CurrentTarget)
-                CurrentTarget = nil
-            else
-                return CurrentTarget, "armed_sticky"
-            end
-        else
-            CurrentTarget = nil
+local function FindArmedTarget()
+    if CurrentTarget and IsArmedTargetValid(CurrentTarget) then
+        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
+        if insideSticky then
+            return CurrentTarget, "armed_sticky"
         end
     end
 
+    Camera = workspace.CurrentCamera
     local bestArmed, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and IsArmedTargetValid(p) and not IsManuallyReleased(p) then
-            local d, on = GetScreenDistanceToPlayer(p)
-            local dist3D = GetPlayerDistance3D(p)
-            if on and (not maxScreenRadius or d <= maxScreenRadius) then
-                local score = d + (dist3D * 0.5)
-                if score < bestScore then
-                    bestScore = score
-                    bestArmed = p
+        if p ~= LocalPlayer and IsArmedTargetValid(p) then
+            local part = p.Character:FindFirstChild(Config.AimPart)
+                or p.Character:FindFirstChild("Head")
+                or p.Character:FindFirstChild("HumanoidRootPart")
+            if part and Camera then
+                local sp, on = Camera:WorldToViewportPoint(part.Position)
+                if on then
+                    local c = Camera.ViewportSize / 2
+                    local screenDist = Vector2.new(sp.X - c.X, sp.Y - c.Y).Magnitude
+                    local dist3D = GetPlayerDistance3D(p)
+                    local score = screenDist + (dist3D * 0.5)
+                    if score < bestScore then
+                        bestScore = score
+                        bestArmed = p
+                    end
                 end
             end
         end
@@ -1842,23 +1799,19 @@ local function FindArmedTarget(maxScreenRadius)
 end
 
 local function GetNormalTarget()
-    if CurrentTarget and IsTargetValid(CurrentTarget) and not IsManuallyReleased(CurrentTarget) then
+    if CurrentTarget and IsTargetValid(CurrentTarget) then
         local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-        if not insideSticky then
-            ReleaseTargetNow(CurrentTarget)
-            CurrentTarget = nil
-        else
+        if insideSticky then
             return CurrentTarget, "sticky"
         end
-    else
-        CurrentTarget = nil
     end
 
     local best, bestD = nil, Config.FOV
     for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and IsTargetValid(p) and not IsManuallyReleased(p) then
+        if p ~= LocalPlayer and IsTargetValid(p) then
+            local _, insideSticky = GetStickyCircleStatus(p)
             local d, on = GetScreenDistanceToPlayer(p)
-            if on and d < bestD then
+            if insideSticky and on and d < bestD then
                 bestD = d
                 best = p
             end
@@ -1868,39 +1821,19 @@ local function GetNormalTarget()
 end
 
 local function GetTarget()
-    if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
-        local stillValid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
-        if stillValid then
-            local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-            if not insideSticky then
-                ReleaseTargetNow(CurrentTarget)
-                CurrentTarget = nil
-            else
-                local src = Config.ArmedLockEnabled and "armed_sticky" or "sticky"
-                return CurrentTarget, src
-            end
-        else
-            CurrentTarget = nil
-        end
-    end
-
     if Config.ArmedLockEnabled then
-        local armedP, armedS = FindArmedTarget(nil)
-        if armedP then return armedP, armedS end
+        local armedP, armedS = FindArmedTarget()
+        if armedP then
+            return armedP, armedS
+        end
+        return nil, nil
     end
 
     local normalP, normalS = GetNormalTarget()
     if normalP then return normalP, normalS end
 
     local t, s = GetThreatTarget()
-    if t then
-        local _, insideSticky = GetStickyCircleStatus(t)
-        if not insideSticky and isRotatingScreen then
-            ReleaseTargetNow(t)
-            t, s = nil, nil
-        end
-        if t then return t, s end
-    end
+    if t then return t, s end
 
     return nil, nil
 end
@@ -2089,6 +2022,7 @@ end)
 ArmedLockBtn.MouseButton1Click:Connect(function()
     Config.ArmedLockEnabled = not Config.ArmedLockEnabled
     CurrentTarget = nil
+    ArmedTurnCooldown = {}
     UpdateVisuals()
     SaveConfig()
 end)
@@ -2185,7 +2119,7 @@ Players.PlayerRemoving:Connect(function(p)
     RemoveESP(p)
     RemoveTracer(p)
     if ArmedLabels[p] then ArmedLabels[p]:Destroy() ArmedLabels[p] = nil end
-    ManualRelease[p] = nil
+    ArmedTurnCooldown[p] = nil
     if AFrames[p] then AFrames[p]:Destroy() AFrames[p] = nil end
     if KillBGUIs[p] then KillBGUIs[p]:Destroy() KillBGUIs[p] = nil end
     if HealthBars[p] then
@@ -2243,23 +2177,6 @@ RunService.RenderStepped:Connect(function()
         if now - t.startTime > ttl then DamageThreats[p] = nil end
     end
 
-    -- Detecta se houve giro manual da câmera além do que o aimbot aplicou
-    local curLook = Camera.CFrame.LookVector
-    if CurrentTarget and lastAimAppliedLook then
-        local manualDelta = (curLook - lastAimAppliedLook).Magnitude
-        if manualDelta > 0.003 then
-            isRotatingScreen = true
-        end
-    end
-
-    -- Se o jogador mexer a câmera e o alvo sair do círculo azul claro, solta na hora (mesmo com TRAVAR SÓ ARMADOS ON)
-    if CurrentTarget then
-        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-        if not insideSticky and isRotatingScreen then
-            ReleaseTargetNow(CurrentTarget)
-        end
-    end
-
     local targetPlayer, source = nil, nil
     if Config.Enabled then
         targetPlayer, source = GetTarget()
@@ -2267,20 +2184,7 @@ RunService.RenderStepped:Connect(function()
         FovCircle.Visible = showFov
         StickyCircle.Visible = showFov
     else
-        if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
-            local valid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsThreatTargetValid(CurrentTarget)
-            if valid then
-                targetPlayer, source = CurrentTarget, Config.ArmedLockEnabled and "armed_sticky" or "damage"
-            else
-                CurrentTarget = nil
-            end
-        end
-        if not targetPlayer and Config.ArmedLockEnabled then
-            targetPlayer, source = FindArmedTarget(nil)
-        end
-        if not targetPlayer then
-            targetPlayer, source = GetThreatTarget()
-        end
+        CurrentTarget = nil
         FovCircle.Visible = false
         StickyCircle.Visible = false
     end
@@ -2289,9 +2193,8 @@ RunService.RenderStepped:Connect(function()
 
     if not targetPlayer or not targetPlayer.Character then
         CurrentTarget = nil
-        lastAimAppliedLook = nil
         DestroyLockRing()
-        TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF (Vigiando...)"
+        TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF"
         TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
         return
     end
@@ -2321,16 +2224,20 @@ RunService.RenderStepped:Connect(function()
 
     if not targetPart then
         CurrentTarget = nil
-        lastAimAppliedLook = nil
         DestroyLockRing()
-        TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF (Vigiando...)"
-        TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
+        TargetInfo.Text = "Procurando Inimigo..."
+        TargetInfo.TextColor3 = Color3.fromRGB(255, 0, 0)
         return
     end
 
+    local previousTarget = CurrentTarget
     CurrentTarget = targetPlayer
     UpdateLockRing(targetPlayer)
     local d3 = math.floor(GetPlayerDistance3D(targetPlayer))
+
+    if Config.ArmedLockEnabled and previousTarget and previousTarget ~= targetPlayer then
+        StartArmedTurnReturn(previousTarget)
+    end
 
     if source == "damage" then
         TargetInfo.Text = "💥 ALVO: " .. targetPlayer.Name .. " (" .. d3 .. "m)"
@@ -2338,12 +2245,13 @@ RunService.RenderStepped:Connect(function()
     elseif source == "armed" or source == "armed_sticky" then
         TargetInfo.Text = "🔫 ARMADO: " .. targetPlayer.Name .. " (" .. d3 .. "m)"
         TargetInfo.TextColor3 = Color3.fromRGB(255, 120, 0)
-    elseif Config.Enabled then
+    else
         TargetInfo.Text = "Travado: " .. targetPlayer.Name .. " (" .. d3 .. "m)"
         TargetInfo.TextColor3 = Color3.fromRGB(0, 255, 0)
-    else
-        TargetInfo.Text = "📡 FOCO: " .. targetPlayer.Name .. " (" .. d3 .. "m)"
-        TargetInfo.TextColor3 = Color3.fromRGB(255, 180, 60)
+    end
+
+    if Config.ArmedLockEnabled and IsArmedTurnPaused(targetPlayer) then
+        return
     end
 
     local vel = targetPart.AssemblyLinearVelocity or Vector3.zero
@@ -2363,16 +2271,8 @@ RunService.RenderStepped:Connect(function()
     end
     local aimDir = (predictedPos - camPos).Unit
     local targetCF = CFrame.new(camPos, camPos + aimDir)
-    local lerpAmount = Config.Enabled and Config.Smoothness or 0.15
-    if source == "damage" or source == "armed" or source == "armed_sticky" then
-        local lookDot = Camera.CFrame.LookVector:Dot(aimDir)
-        if lookDot < 0.85 then lerpAmount = 0.65
-        elseif lookDot < 0.95 then lerpAmount = 0.45
-        elseif lookDot < 0.98 then lerpAmount = 0.32 end
-    end
-    local newCF = Camera.CFrame:Lerp(targetCF, lerpAmount)
-    Camera.CFrame = newCF
-    lastAimAppliedLook = newCF.LookVector
+    local lerpAmount = math.clamp(Config.Smoothness, 0.05, 1)
+    Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
 end)
 
 RunService.Heartbeat:Connect(function()

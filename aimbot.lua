@@ -1271,6 +1271,7 @@ local DamageThreats = {}
 local CurrentTarget = nil
 local ManualRelease = {}
 local activeTouch = nil
+local lastAimAppliedLook = nil
 
 local function IsManuallyReleased(p)
     local until_t = ManualRelease[p]
@@ -1285,6 +1286,7 @@ local function ReleaseTargetNow(p)
     if CurrentTarget == p then
         CurrentTarget = nil
     end
+    lastAimAppliedLook = nil
 end
 
 UserInputService.InputBegan:Connect(function(i, gp)
@@ -1790,7 +1792,7 @@ if LocalPlayer.Character then HookDamageDetection(LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(HookDamageDetection)
 
 -- ======================================================
--- TARGETING (SÓ GIRA SE NÃO ESTIVER GRUDADO EM NINGUÉM)
+-- TARGETING (SOLTA NA HORA AO TIRAR DO FOV AZUL)
 -- ======================================================
 local function GetThreatTarget()
     if next(DamageThreats) then
@@ -1811,8 +1813,9 @@ local function FindArmedTarget(maxScreenRadius)
         local valid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
         if valid then
             local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-            if isRotatingScreen and not insideSticky then
+            if not insideSticky then
                 ReleaseTargetNow(CurrentTarget)
+                CurrentTarget = nil
             else
                 return CurrentTarget, "armed_sticky"
             end
@@ -1841,8 +1844,9 @@ end
 local function GetNormalTarget()
     if CurrentTarget and IsTargetValid(CurrentTarget) and not IsManuallyReleased(CurrentTarget) then
         local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-        if isRotatingScreen and not insideSticky then
+        if not insideSticky then
             ReleaseTargetNow(CurrentTarget)
+            CurrentTarget = nil
         else
             return CurrentTarget, "sticky"
         end
@@ -1868,8 +1872,9 @@ local function GetTarget()
         local stillValid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
         if stillValid then
             local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-            if isRotatingScreen and not insideSticky then
+            if not insideSticky then
                 ReleaseTargetNow(CurrentTarget)
+                CurrentTarget = nil
             else
                 local src = Config.ArmedLockEnabled and "armed_sticky" or "sticky"
                 return CurrentTarget, src
@@ -1889,12 +1894,10 @@ local function GetTarget()
 
     local t, s = GetThreatTarget()
     if t then
-        if isRotatingScreen then
-            local _, insideSticky = GetStickyCircleStatus(t)
-            if not insideSticky then
-                ReleaseTargetNow(t)
-                t, s = nil, nil
-            end
+        local _, insideSticky = GetStickyCircleStatus(t)
+        if not insideSticky and isRotatingScreen then
+            ReleaseTargetNow(t)
+            t, s = nil, nil
         end
         if t then return t, s end
     end
@@ -2240,10 +2243,19 @@ RunService.RenderStepped:Connect(function()
         if now - t.startTime > ttl then DamageThreats[p] = nil end
     end
 
-    -- Se o jogador deslizar o dedo/mouse e o alvo sair do círculo azul claro, solta na hora
-    if CurrentTarget and isRotatingScreen then
+    -- Detecta se houve giro manual da câmera além do que o aimbot aplicou
+    local curLook = Camera.CFrame.LookVector
+    if CurrentTarget and lastAimAppliedLook then
+        local manualDelta = (curLook - lastAimAppliedLook).Magnitude
+        if manualDelta > 0.003 then
+            isRotatingScreen = true
+        end
+    end
+
+    -- Se o jogador mexer a câmera e o alvo sair do círculo azul claro, solta na hora (mesmo com TRAVAR SÓ ARMADOS ON)
+    if CurrentTarget then
         local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-        if not insideSticky then
+        if not insideSticky and isRotatingScreen then
             ReleaseTargetNow(CurrentTarget)
         end
     end
@@ -2277,6 +2289,7 @@ RunService.RenderStepped:Connect(function()
 
     if not targetPlayer or not targetPlayer.Character then
         CurrentTarget = nil
+        lastAimAppliedLook = nil
         DestroyLockRing()
         TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF (Vigiando...)"
         TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
@@ -2308,6 +2321,7 @@ RunService.RenderStepped:Connect(function()
 
     if not targetPart then
         CurrentTarget = nil
+        lastAimAppliedLook = nil
         DestroyLockRing()
         TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF (Vigiando...)"
         TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
@@ -2356,7 +2370,9 @@ RunService.RenderStepped:Connect(function()
         elseif lookDot < 0.95 then lerpAmount = 0.45
         elseif lookDot < 0.98 then lerpAmount = 0.32 end
     end
-    Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
+    local newCF = Camera.CFrame:Lerp(targetCF, lerpAmount)
+    Camera.CFrame = newCF
+    lastAimAppliedLook = newCF.LookVector
 end)
 
 RunService.Heartbeat:Connect(function()

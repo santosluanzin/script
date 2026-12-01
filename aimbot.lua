@@ -1296,7 +1296,7 @@ end)
 
 UserInputService.InputChanged:Connect(function(i, gp)
     if gp or RobloxMenuOpen then return end
-    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType.Touch then
+    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
         if lastInputPosition and (lastInputPosition.Y - i.Position.Y) > 15 then
             isAimingHead = true
             headshotTimer = tick() + Config.HeadDelay
@@ -1767,7 +1767,7 @@ if LocalPlayer.Character then HookDamageDetection(LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(HookDamageDetection)
 
 -- ======================================================
--- TARGETING (DESGRUDA QUANDO GIRA TELA E PLAYER SAI DO CÍRCULO AZUL)
+-- TARGETING (SÓ GIRA SE NÃO ESTIVER GRUDADO EM NINGUÉM)
 -- ======================================================
 local function GetThreatTarget()
     if next(DamageThreats) then
@@ -1784,18 +1784,22 @@ local function GetThreatTarget()
 end
 
 local function FindArmedTarget(maxScreenRadius)
-    if CurrentTarget and IsArmedTargetValid(CurrentTarget) and not IsManuallyReleased(CurrentTarget) then
-        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-        if isRotatingScreen and not insideSticky then
-            ReleaseTargetNow(CurrentTarget)
-        else
-            local d, on = GetScreenDistanceToPlayer(CurrentTarget)
-            if on and (not maxScreenRadius or d <= maxScreenRadius) then
+    -- Se já existe um alvo atual válido e não foi solto, mantém ele sem puxar para outro
+    if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
+        local valid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
+        if valid then
+            local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
+            if isRotatingScreen and not insideSticky then
+                ReleaseTargetNow(CurrentTarget)
+            else
                 return CurrentTarget, "armed_sticky"
             end
+        else
+            CurrentTarget = nil
         end
     end
 
+    -- Só escolhe um novo alvo armado quando não há ninguém grudado
     local bestArmed, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and IsArmedTargetValid(p) and not IsManuallyReleased(p) then
@@ -1819,11 +1823,10 @@ local function GetNormalTarget()
         if isRotatingScreen and not insideSticky then
             ReleaseTargetNow(CurrentTarget)
         else
-            local d, on = GetScreenDistanceToPlayer(CurrentTarget)
-            if on and insideSticky then
-                return CurrentTarget, "sticky"
-            end
+            return CurrentTarget, "sticky"
         end
+    else
+        CurrentTarget = nil
     end
 
     local best, bestD = nil, Config.FOV
@@ -1840,6 +1843,31 @@ local function GetNormalTarget()
 end
 
 local function GetTarget()
+    -- 1. Se já está grudado em alguém válido, NÃO troca para outro alvo
+    if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
+        local stillValid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
+        if stillValid then
+            local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
+            if isRotatingScreen and not insideSticky then
+                ReleaseTargetNow(CurrentTarget)
+            else
+                local src = Config.ArmedLockEnabled and "armed_sticky" or "sticky"
+                return CurrentTarget, src
+            end
+        else
+            CurrentTarget = nil
+        end
+    end
+
+    -- 2. Só busca novo alvo quando NÃO está grudado em ninguém
+    if Config.ArmedLockEnabled then
+        local armedP, armedS = FindArmedTarget(nil)
+        if armedP then return armedP, armedS end
+    end
+
+    local normalP, normalS = GetNormalTarget()
+    if normalP then return normalP, normalS end
+
     local t, s = GetThreatTarget()
     if t then
         if isRotatingScreen then
@@ -1852,12 +1880,7 @@ local function GetTarget()
         if t then return t, s end
     end
 
-    if Config.ArmedLockEnabled then
-        local armedP, armedS = FindArmedTarget(nil)
-        if armedP then return armedP, armedS end
-    end
-
-    return GetNormalTarget()
+    return nil, nil
 end
 
 -- ======================================================
@@ -2213,7 +2236,15 @@ RunService.RenderStepped:Connect(function()
         FovCircle.Visible = showFov
         StickyCircle.Visible = showFov
     else
-        if Config.ArmedLockEnabled then
+        if CurrentTarget and not IsManuallyReleased(CurrentTarget) then
+            local valid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsThreatTargetValid(CurrentTarget)
+            if valid then
+                targetPlayer, source = CurrentTarget, Config.ArmedLockEnabled and "armed_sticky" or "damage"
+            else
+                CurrentTarget = nil
+            end
+        end
+        if not targetPlayer and Config.ArmedLockEnabled then
             targetPlayer, source = FindArmedTarget(nil)
         end
         if not targetPlayer then

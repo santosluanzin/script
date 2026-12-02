@@ -348,21 +348,24 @@ hardResetBtn.MouseButton1Click:Connect(function()
 		end
 	end)
 	gui:Destroy()
-	loadstring(game:HttpGet(script and script.Source or ""))()
 end)
 
 -- ======== FÍSICA E GERENCIAMENTO DE VEÍCULO ========
 local function getSeat()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	return hum and hum.SeatPart
+	local sp = hum and hum.SeatPart
+	if sp and sp.Parent then
+		return sp
+	end
+	return nil
 end
 
 local lastSeat = nil
 local function updatePhysics()
 	local seat = getSeat()
-	
-	if seat and seat:IsA("VehicleSeat") then
+
+	if seat and seat:IsA("VehicleSeat") and seat.Parent then
 		if accelOn then accelBtn.Visible = true end
 		if wheelieVisible then wheelieBtn.Visible = true end
 	else
@@ -377,26 +380,36 @@ local function updatePhysics()
 		targetSpeed = 0
 		if accelLoop then task.cancel(accelLoop); accelLoop = nil end
 		if brakeLoop then task.cancel(brakeLoop); brakeLoop = nil end
-		if lastSeat and lastSeat:IsA("VehicleSeat") then
-			lastSeat.ThrottleFloat = 0
-			lastSeat.SteerFloat = 0
+		if lastSeat and lastSeat.Parent and lastSeat:IsA("VehicleSeat") then
+			pcall(function()
+				lastSeat.ThrottleFloat = 0
+				lastSeat.SteerFloat = 0
+			end)
 		end
 		lastSeat = seat
 	end
 
-	if not seat or seat.Name ~= "DriveSeat" then return end
+	if not seat or not seat.Parent or seat.Name ~= "DriveSeat" then return end
 
-	local chassis = seat.Parent.PrimaryPart or seat
-	if not chassis then return end
+	local parentModel = seat.Parent
+	local primary = parentModel:IsA("Model") and parentModel:FindFirstChild("PrimaryPart") or nil
+	local chassis = (primary and primary:IsA("BasePart")) and primary or seat
+	if not chassis or not chassis.Parent then return end
 
 	if isAccelerating or isBraking then
-		seat.ThrottleFloat = isAccelerating and 1 or 0
+		pcall(function()
+			seat.ThrottleFloat = isAccelerating and 1 or 0
+		end)
 		local targetVel = chassis.CFrame.LookVector * (targetSpeed * 1.5)
 		local currentVel = chassis.AssemblyLinearVelocity
 		local smoothVel = currentVel:Lerp(Vector3.new(targetVel.X, currentVel.Y, targetVel.Z), 0.2)
-		chassis.AssemblyLinearVelocity = smoothVel
+		pcall(function()
+			chassis.AssemblyLinearVelocity = smoothVel
+		end)
 	else
-		seat.ThrottleFloat = 0
+		pcall(function()
+			seat.ThrottleFloat = 0
+		end)
 	end
 end
 
@@ -580,7 +593,7 @@ UserInputService.InputChanged:Connect(function(input)
 		end
 	end
 	if wheelieDragging then
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch then
 			local delta = input.Position - wheelieDragStart
 			wheelieBtn.Position = UDim2.new(
 				wheelieStartPos.X.Scale, wheelieStartPos.X.Offset + delta.X,
@@ -626,7 +639,6 @@ RunService.RenderStepped:Connect(function()
 	local accelSize = accelBtn.AbsoluteSize
 
 	for input, pos in pairs(activeTouches) do
-		-- Limpa toques travados ou inválidos automaticamente
 		if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
 			activeTouches[input] = nil
 		else
@@ -650,8 +662,7 @@ onOffBtn.MouseButton1Click:Connect(function()
 	accelOn = not accelOn
 	onOffBtn.Text = accelOn and "ON" or "OFF"
 	onOffBtn.BackgroundColor3 = accelOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
-	
-	-- LIMPA TODOS OS TOQUES FANTASMAS AO LIGAR/DESLIGAR
+
 	activeTouches = {}
 	isAccelerating = false
 	isBraking = false
@@ -699,7 +710,7 @@ wheelieToggleBtn.MouseButton1Click:Connect(function()
 	wheelieVisible = not wheelieVisible
 	wheelieToggleBtn.Text = wheelieVisible and "🏍️ Grau: ON" or "🏍️ Grau: OFF"
 	wheelieToggleBtn.BackgroundColor3 = wheelieVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
-	
+
 	local seat = getSeat()
 	if seat and seat:IsA("VehicleSeat") then
 		wheelieBtn.Visible = wheelieVisible
@@ -822,21 +833,7 @@ RunService.RenderStepped:Connect(function()
 			if state == Enum.HumanoidStateType.Landed or
 			   state == Enum.HumanoidStateType.Running or
 			   state == Enum.HumanoidStateType.RunningNoPhysics then
-
 				hum.Jump = true
-
-				local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
-				if touchGui then
-					local controlFrame = touchGui:FindFirstChild("TouchControlFrame")
-					if controlFrame then
-						local robloxJumpBtn = controlFrame:FindFirstChild("JumpButton")
-						if robloxJumpBtn then
-							pcall(function() robloxJumpBtn:Fire("MouseButton1Down") end)
-							task.wait(0.05)
-							pcall(function() robloxJumpBtn:Fire("MouseButton1Up") end)
-						end
-					end
-				end
 			end
 		end
 	end
@@ -860,14 +857,20 @@ end)
 RunService.RenderStepped:Connect(function()
 	if not wheelieVisible then return end
 	local seat = getSeat()
-	if seat and seat:IsA("VehicleSeat") then
-		local chassis = seat.Parent.PrimaryPart or seat
-		if chassis and manualWheelieRequested then
+	if seat and seat.Parent and seat:IsA("VehicleSeat") then
+		local parentModel = seat.Parent
+		local primary = parentModel:IsA("Model") and parentModel:FindFirstChild("PrimaryPart") or nil
+		local chassis = (primary and primary:IsA("BasePart")) and primary or seat
+		if chassis and chassis.Parent and manualWheelieRequested then
 			local upDot = chassis.CFrame.UpVector:Dot(Vector3.new(0, 1, 0))
 			if upDot > 0.4 then
-				chassis.AssemblyAngularVelocity = chassis.AssemblyAngularVelocity + (chassis.CFrame.RightVector * 2.0)
+				pcall(function()
+					chassis.AssemblyAngularVelocity = chassis.AssemblyAngularVelocity + (chassis.CFrame.RightVector * 2.0)
+				end)
 			else
-				chassis.AssemblyAngularVelocity = Vector3.new(0, chassis.AssemblyAngularVelocity.Y, 0)
+				pcall(function()
+					chassis.AssemblyAngularVelocity = Vector3.new(0, chassis.AssemblyAngularVelocity.Y, 0)
+				end)
 			end
 		end
 	end

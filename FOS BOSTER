@@ -1,393 +1,351 @@
--- Serviços
+-- MENU SCANNER + MINI-MAPA ESTILO BLOCOS DE BRINQUEDO
 local Players = game:GetService("Players")
-local Lighting = game:GetService("Lighting")
-local Workspace = game:GetService("Workspace")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Remove UI antiga se re-executar o script
-if PlayerGui:FindFirstChild("AntiLagPotatoUI") then
-    PlayerGui.AntiLagPotatoUI:Destroy()
+for _, n in ipairs({"MenuScanner_Delta", "BotaoRevistar_Delta", "BotaoExtra_Delta"}) do
+    local o = PlayerGui:FindFirstChild(n); if o then o:Destroy() end
 end
 
--- Criação da ScreenGui
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "AntiLagPotatoUI"
+ScreenGui.Name = "MenuScanner_Delta"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
 ScreenGui.Parent = PlayerGui
 
--- Frame Principal (Ultra compacto)
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 145, 0, 72)
-MainFrame.Position = UDim2.new(0.5, -72, 0.25, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-MainFrame.BorderSizePixel = 0
-MainFrame.ClipsDescendants = true
-MainFrame.Parent = ScreenGui
+-- ===== MENU =====
+local Menu = Instance.new("Frame")
+Menu.Size = UDim2.new(0, 170, 0, 96)          -- mais alto pro botão do mapa
+Menu.Position = UDim2.new(0, 20, 0, 100)
+Menu.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Menu.BorderSizePixel = 0
+Menu.Active = true
+Menu.Draggable = true
+Menu.Parent = ScreenGui
+Instance.new("UICorner", Menu).CornerRadius = UDim.new(0, 6)
 
-local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 8)
-MainCorner.Parent = MainFrame
+local Input = Instance.new("TextBox")
+Input.Size = UDim2.new(1, -8, 0, 18)
+Input.Position = UDim2.new(0, 4, 0, 4)
+Input.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+Input.TextColor3 = Color3.fromRGB(255, 255, 255)
+Input.PlaceholderText = "Nome do 2º botão (ex: Algemar)"
+Input.Text = "Algemar"
+Input.TextSize = 10
+Input.Font = Enum.Font.Gotham
+Input.ClearTextOnFocus = false
+Input.Parent = Menu
+Instance.new("UICorner", Input).CornerRadius = UDim.new(0, 4)
 
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Color3.fromRGB(55, 55, 65)
-MainStroke.Thickness = 1
-MainStroke.Parent = MainFrame
+local T1 = Instance.new("TextButton")
+T1.Size = UDim2.new(0, 50, 0, 18)
+T1.Position = UDim2.new(0, 4, 0, 26)
+T1.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+T1.Text = "Revistar: OFF"
+T1.TextColor3 = Color3.new(1,1,1)
+T1.TextSize = 8
+T1.Font = Enum.Font.GothamBold
+T1.Parent = Menu
+Instance.new("UICorner", T1).CornerRadius = UDim.new(0, 4)
 
--- Barra Superior (Arrastável)
-local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
-TopBar.Size = UDim2.new(1, 0, 0, 24)
-TopBar.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
-TopBar.BorderSizePixel = 0
-TopBar.Parent = MainFrame
+local T2 = Instance.new("TextButton")
+T2.Size = UDim2.new(0, 50, 0, 18)
+T2.Position = UDim2.new(0, 58, 0, 26)
+T2.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+T2.Text = "Extra: OFF"
+T2.TextColor3 = Color3.new(1,1,1)
+T2.TextSize = 8
+T2.Font = Enum.Font.GothamBold
+T2.Parent = Menu
+Instance.new("UICorner", T2).CornerRadius = UDim.new(0, 4)
 
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -28, 1, 0)
-Title.Position = UDim2.new(0, 8, 0, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "ULTRA REALISMO"
-Title.TextColor3 = Color3.fromRGB(235, 235, 235)
-Title.TextSize = 11
-Title.Font = Enum.Font.GothamBold
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Parent = TopBar
+local Travar = Instance.new("TextButton")
+Travar.Size = UDim2.new(0, 160, 0, 18)
+Travar.Position = UDim2.new(0, 4, 0, 48)
+Travar.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+Travar.Text = "🔓 Travar: OFF"
+Travar.TextColor3 = Color3.new(1,1,1)
+Travar.TextSize = 9
+Travar.Font = Enum.Font.GothamBold
+Travar.Parent = Menu
+Instance.new("UICorner", Travar).CornerRadius = UDim.new(0, 4)
 
--- Botão Quadrado de Minimizar
-local MinBtn = Instance.new("TextButton")
-MinBtn.Name = "MinBtn"
-MinBtn.Size = UDim2.new(0, 20, 0, 20)
-MinBtn.Position = UDim2.new(1, -22, 0, 2)
-MinBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 58)
-MinBtn.Text = "-"
-MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-MinBtn.TextSize = 14
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.Parent = TopBar
+-- ✅ NOVO: BOTÃO DO MINI-MAPA
+local BtnMapa = Instance.new("TextButton")
+BtnMapa.Size = UDim2.new(0, 160, 0, 18)
+BtnMapa.Position = UDim2.new(0, 4, 0, 70)
+BtnMapa.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+BtnMapa.Text = "🗺️ Mapa: OFF"
+BtnMapa.TextColor3 = Color3.new(1,1,1)
+BtnMapa.TextSize = 9
+BtnMapa.Font = Enum.Font.GothamBold
+BtnMapa.Parent = Menu
+Instance.new("UICorner", BtnMapa).CornerRadius = UDim.new(0, 4)
 
-local MinCorner = Instance.new("UICorner")
-MinCorner.CornerRadius = UDim.new(0, 4)
-MinCorner.Parent = MinBtn
+-- ===== BOTÕES REDONDOS =====
+local RoundRevistar = Instance.new("TextButton")
+RoundRevistar.Name = "BotaoRevistar_Delta"
+RoundRevistar.Size = UDim2.new(0, 55, 0, 55)
+RoundRevistar.Position = UDim2.new(0, 200, 0, 300)
+RoundRevistar.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+RoundRevistar.Text = "REV"
+RoundRevistar.TextColor3 = Color3.new(1,1,1)
+RoundRevistar.TextSize = 11
+RoundRevistar.Font = Enum.Font.GothamBold
+RoundRevistar.Visible = false
+RoundRevistar.Active = true
+RoundRevistar.Parent = ScreenGui
+Instance.new("UICorner", RoundRevistar).CornerRadius = UDim.new(1, 0)
 
--- Botão ON / OFF
-local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Name = "ToggleBtn"
-ToggleBtn.Size = UDim2.new(1, -16, 0, 32)
-ToggleBtn.Position = UDim2.new(0, 8, 0, 32)
-ToggleBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
-ToggleBtn.Text = "ULTRA: OFF"
-ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ToggleBtn.TextSize = 11
-ToggleBtn.Font = Enum.Font.GothamBold
-ToggleBtn.Parent = MainFrame
+local RoundExtra = Instance.new("TextButton")
+RoundExtra.Name = "BotaoExtra_Delta"
+RoundExtra.Size = UDim2.new(0, 55, 0, 55)
+RoundExtra.Position = UDim2.new(0, 265, 0, 300)
+RoundExtra.BackgroundColor3 = Color3.fromRGB(40, 180, 70)
+RoundExtra.Text = "EXTRA"
+RoundExtra.TextColor3 = Color3.new(1,1,1)
+RoundExtra.TextSize = 9
+RoundExtra.Font = Enum.Font.GothamBold
+RoundExtra.Visible = false
+RoundExtra.Active = true
+RoundExtra.Parent = ScreenGui
+Instance.new("UICorner", RoundExtra).CornerRadius = UDim.new(1, 0)
 
-local ToggleCorner = Instance.new("UICorner")
-ToggleCorner.CornerRadius = UDim.new(0, 6)
-ToggleCorner.Parent = ToggleBtn
+-- ===== MINI-MAPA ESTILO BLOCOS DE BRINQUEDO (LEGO) =====
+local Mapa = Instance.new("Frame")
+Mapa.Name = "MiniMapa_Lego"
+Mapa.Size = UDim2.new(0, 200, 0, 200)
+Mapa.Position = UDim2.new(1, -220, 0, 100)
+Mapa.BackgroundColor3 = Color3.fromRGB(235, 235, 220) -- fundo tipo "placa de montar"
+Mapa.BorderSizePixel = 3
+Mapa.BorderColor3 = Color3.fromRGB(180, 180, 160)
+Mapa.Visible = false
+Mapa.Active = true
+Mapa.Parent = ScreenGui
+Instance.new("UICorner", Mapa).CornerRadius = UDim.new(0, 8)
 
--- ==========================================
--- SISTEMA DE ARRASTAR (TOUCH & MOUSE) + CLAMP
--- ==========================================
-local dragging = false
-local dragInput, dragStart, startPos
+-- Título do mapa
+local Titulo = Instance.new("TextLabel")
+Titulo.Size = UDim2.new(1, 0, 0, 20)
+Titulo.Position = UDim2.new(0, 0, 0, -22)
+Titulo.BackgroundTransparency = 1
+Titulo.Text = "🧱 MAPA DE BLOCOS"
+Titulo.TextColor3 = Color3.fromRGB(255, 255, 255)
+Titulo.TextStrokeTransparency = 0
+Titulo.TextSize = 12
+Titulo.Font = Enum.Font.GothamBold
+Titulo.Parent = Mapa
 
-local function updateDrag(input)
-    local delta = input.Position - dragStart
-    local viewport = Workspace.CurrentCamera.ViewportSize
-    local newX = math.clamp(startPos.X.Offset + delta.X, 0, viewport.X - MainFrame.AbsoluteSize.X)
-    local newY = math.clamp(startPos.Y.Offset + delta.Y, 0, viewport.Y - MainFrame.AbsoluteSize.Y)
-    MainFrame.Position = UDim2.new(0, newX, 0, newY)
+-- Grid de blocos (5x5 = 25 peças estilo LEGO)
+local GRID = 5
+local TAM = 36
+local GAP = 4
+local CORES = {
+    Color3.fromRGB(220, 60, 60),    -- vermelho
+    Color3.fromRGB(240, 180, 40),   -- amarelo
+    Color3.fromRGB(60, 160, 220),   -- azul
+    Color3.fromRGB(80, 200, 100),   -- verde
+    Color3.fromRGB(180, 100, 220),  -- roxo
+    Color3.fromRGB(250, 140, 60),   -- laranja
+}
+
+local function criarBloco(parent, x, y, cor)
+    -- Corpo do bloco (base)
+    local bloco = Instance.new("Frame")
+    bloco.Size = UDim2.new(0, TAM, 0, TAM)
+    bloco.Position = UDim2.new(0, x, 0, y)
+    bloco.BackgroundColor3 = cor
+    bloco.BorderSizePixel = 0
+    bloco.Parent = parent
+    Instance.new("UICorner", bloco).CornerRadius = UDim.new(0, 4)
+
+    -- "Stud" (bolinha de LEGO no topo) — efeito 3D fake
+    local stud = Instance.new("Frame")
+    stud.Size = UDim2.new(0, 14, 0, 14)
+    stud.Position = UDim2.new(0.5, -7, 0.5, -7)
+    stud.BackgroundColor3 = cor:Lerp(Color3.new(1,1,1), 0.25) -- mais claro
+    stud.BorderSizePixel = 0
+    stud.Parent = bloco
+    Instance.new("UICorner", stud).CornerRadius = UDim.new(1, 0)
+
+    -- Sombra interna (efeito de profundidade)
+    local sombra = Instance.new("Frame")
+    sombra.Size = UDim2.new(1, 0, 0, 4)
+    sombra.Position = UDim2.new(0, 0, 1, -4)
+    sombra.BackgroundColor3 = cor:Lerp(Color3.new(0,0,0), 0.35)
+    sombra.BorderSizePixel = 0
+    sombra.Parent = bloco
+    Instance.new("UICorner", sombra).CornerRadius = UDim.new(0, 2)
+
+    -- Highlight no topo
+    local brilho = Instance.new("Frame")
+    brilho.Size = UDim2.new(1, 0, 0, 3)
+    brilho.Position = UDim2.new(0, 0, 0, 0)
+    brilho.BackgroundColor3 = cor:Lerp(Color3.new(1,1,1), 0.5)
+    brilho.BorderSizePixel = 0
+    brilho.Parent = bloco
+    Instance.new("UICorner", brilho).CornerRadius = UDim.new(0, 2)
+
+    return bloco
 end
 
-TopBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = UDim2.new(0, MainFrame.AbsolutePosition.X, 0, MainFrame.AbsolutePosition.Y)
-        MainFrame.Position = startPos
+-- Cria o grid de blocos dentro do Mapa
+local Grid = Instance.new("Frame")
+Grid.Size = UDim2.new(0, GRID * (TAM + GAP) - GAP, 0, GRID * (TAM + GAP) - GAP)
+Grid.Position = UDim2.new(0.5, -Grid.Size.X.Offset/2, 0.5, -Grid.Size.Y.Offset/2 + 6)
+Grid.BackgroundTransparency = 1
+Grid.Parent = Mapa
 
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
-                dragging = false
+for row = 1, GRID do
+    for col = 1, GRID do
+        local cor = CORES[math.random(1, #CORES)]
+        local x = (col - 1) * (TAM + GAP)
+        local y = (row - 1) * (TAM + GAP)
+        local bloco = criarBloco(Grid, x, y, cor)
+
+        -- Animação "pop" ao clicar no bloco (só decoração)
+        bloco.InputBegan:Connect(function(i)
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                local tw = game:GetService("TweenService"):Create(
+                    bloco,
+                    TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                    {Size = UDim2.new(0, TAM + 4, 0, TAM + 4), Position = UDim2.new(0, x - 2, 0, y - 2)}
+                )
+                tw:Play()
+                task.delay(0.15, function()
+                    game:GetService("TweenService"):Create(
+                        bloco,
+                        TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.In),
+                        {Size = UDim2.new(0, TAM, 0, TAM), Position = UDim2.new(0, x, 0, y)}
+                    ):Play()
+                end)
             end
         end)
     end
-end)
+end
 
-TopBar.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-        dragInput = input
+-- Arrastar o mapa
+local dragging, dragStart, startPos = false, nil, nil
+Mapa.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; dragStart = i.Position; startPos = Mapa.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(i)
+    if not dragging then return end
+    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+        local d = i.Position - dragStart
+        Mapa.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
     end
 end)
 
-UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and dragging then
-        updateDrag(input)
-    end
+-- Toggle do mapa
+local mapaOn = false
+BtnMapa.MouseButton1Click:Connect(function()
+    mapaOn = not mapaOn
+    Mapa.Visible = mapaOn
+    BtnMapa.Text = mapaOn and "🗺️ Mapa: ON" or "🗺️ Mapa: OFF"
+    BtnMapa.BackgroundColor3 = mapaOn and Color3.fromRGB(0,150,70) or Color3.fromRGB(80,80,80)
 end)
 
--- ==========================================
--- SISTEMA DE MINIMIZAR
--- ==========================================
-local minimized = false
-MinBtn.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    if minimized then
-        MainFrame.Size = UDim2.new(0, 95, 0, 24)
-        ToggleBtn.Visible = false
-        MinBtn.Text = "+"
-    else
-        MainFrame.Size = UDim2.new(0, 145, 0, 72)
-        ToggleBtn.Visible = true
-        MinBtn.Text = "-"
-    end
-end)
+-- ===== ESTADO DE TRAVA =====
+local travado = false
 
--- ==========================================
--- MOTOR ULTRA REALISMO FORTE (SEM MEXER NO CÉU)
--- ==========================================
-local ativo = false
-local DescendantConn = nil
-
-local OrigLighting = {
-    GlobalShadows = Lighting.GlobalShadows,
-    Brightness = Lighting.Brightness,
-    ExposureCompensation = Lighting.ExposureCompensation,
-    Ambient = Lighting.Ambient,
-    OutdoorAmbient = Lighting.OutdoorAmbient,
-    EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
-    EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale
-}
-
-local SavedParts = {}
-local SavedEmitters = {}
-local CreatedEffects = {}
-
-local function isPlayerCharacter(obj)
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Character and obj:IsDescendantOf(plr.Character) then
-            return true
+local function configurarArraste(botao)
+    local dragging2, dragStart2, startPos2 = false, nil, nil
+    botao.InputBegan:Connect(function(i)
+        if travado then return end
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging2 = true; dragStart2 = i.Position; startPos2 = botao.Position
         end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if not dragging2 or travado then return end
+        if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+            local d = i.Position - dragStart2
+            botao.Position = UDim2.new(startPos2.X.Scale, startPos2.X.Offset + d.X, startPos2.Y.Scale, startPos2.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragging2 = false end
+    end)
+end
+configurarArraste(RoundRevistar)
+configurarArraste(RoundExtra)
+
+Travar.MouseButton1Click:Connect(function()
+    travado = not travado
+    Travar.Text = travado and "🔒 Travar: ON" or "🔓 Travar: OFF"
+    Travar.BackgroundColor3 = travado and Color3.fromRGB(200, 150, 30) or Color3.fromRGB(80, 80, 80)
+    RoundRevistar.BorderSizePixel = travado and 2 or 0
+    RoundRevistar.BorderColor3 = Color3.fromRGB(255, 200, 50)
+    RoundExtra.BorderSizePixel = travado and 2 or 0
+    RoundExtra.BorderColor3 = Color3.fromRGB(255, 200, 50)
+end)
+
+-- ===== BYPASS =====
+local function tentarInteragir(textoAlvo)
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("ProximityPrompt") then
+            if string.find(v.ActionText:lower(), textoAlvo:lower()) or string.find(v.ObjectText:lower(), textoAlvo:lower()) then
+                print("[Scanner] ProximityPrompt: " .. v:GetFullName())
+                pcall(function() v:InputHoldBegin() end)
+                task.wait(0.2)
+                pcall(function() v:InputHoldEnd() end)
+                return true
+            end
+        end
+    end
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("ClickDetector") then
+            pcall(function() fireclickdetector(v) end)
+        end
+    end
+    local botaoAlvo = nil
+    for _, v in ipairs(PlayerGui:GetDescendants()) do
+        if v:IsA("TextButton") and (v.Name:lower() == textoAlvo:lower() or v.Text:lower() == textoAlvo:lower()) then
+            botaoAlvo = v; break
+        end
+    end
+    if botaoAlvo then
+        local conns = getconnections(botaoAlvo.MouseButton1Click)
+        for _, c in pairs(conns) do pcall(function() c:Fire() end) end
+        pcall(function() botaoAlvo:Activate() end)
+        return true
     end
     return false
 end
 
-local function hasCustomSurface(part)
-    if part:FindFirstChildOfClass("SurfaceAppearance") then
-        return true
-    end
-    if part:IsA("MeshPart") and part.TextureID ~= "" then
-        return true
-    end
-    for _, child in ipairs(part:GetChildren()) do
-        if child:IsA("Texture") or child:IsA("Decal") then
-            return true
-        end
-    end
-    return false
-end
+RoundRevistar.MouseButton1Click:Connect(function()
+    print("Tentando Revistar...")
+    if not tentarInteragir("Revistar") then print("Não encontrou sistema de interação.") end
+end)
 
-local function aplicarRealismoForteParte(part)
-    if not SavedParts[part] then
-        SavedParts[part] = {
-            Material = part.Material,
-            CastShadow = part.CastShadow,
-            Reflectance = part.Reflectance
-        }
-    end
+RoundExtra.MouseButton1Click:Connect(function()
+    print("Tentando " .. Input.Text .. "...")
+    tentarInteragir(Input.Text)
+end)
 
-    local mat = part.Material
-    local sx, sy, sz = part.Size.X, part.Size.Y, part.Size.Z
-    local volume = sx * sy * sz
-    local isFloor = (sx >= 10 and sz >= 10 and sy <= 2.5)
-    local isWall = (math.max(sx, sz) >= 6 and sy >= 4 and math.min(sx, sz) <= 3.5)
+-- ===== TOGGLES DOS BOTÕES REDONDOS =====
+local on1 = false
+T1.MouseButton1Click:Connect(function()
+    on1 = not on1
+    T1.Text = on1 and "Revistar: ON" or "Revistar: OFF"
+    T1.BackgroundColor3 = on1 and Color3.fromRGB(0,150,70) or Color3.fromRGB(80,80,80)
+    RoundRevistar.Visible = on1
+end)
 
-    -- Vidro, metal e superfícies brilhantes com reflexo forte
-    if mat == Enum.Material.Glass or mat == Enum.Material.ForceField then
-        part.Reflectance = math.max(part.Reflectance, 0.45)
-        part.CastShadow = true
-        return
-    elseif mat == Enum.Material.Metal or mat == Enum.Material.CorrodedMetal or mat == Enum.Material.DiamondPlate then
-        part.Material = Enum.Material.CorrodedMetal
-        part.Reflectance = math.max(part.Reflectance, 0.35)
-        part.CastShadow = true
-        return
-    end
-
-    -- Se já possui textura própria, mantém o material e dá sombra em peças relevantes
-    if hasCustomSurface(part) then
-        if volume >= 12 then
-            part.CastShadow = true
-            if isFloor then
-                part.Reflectance = math.max(part.Reflectance, 0.14)
-            end
-        end
-        return
-    end
-
-    -- Paredes, pisos e blocos lisos ganham textura/relevo marcante
-    if mat == Enum.Material.SmoothPlastic or mat == Enum.Material.Plastic then
-        local c = part.Color
-        local lum = (c.R * 0.299 + c.G * 0.587 + c.B * 0.114)
-
-        if isFloor then
-            part.Material = (lum < 0.35) and Enum.Material.Slate or Enum.Material.Cobblestone
-            part.Reflectance = 0.18
-            part.CastShadow = true
-        elseif isWall then
-            if c.R > c.G + 0.14 and c.R > c.B + 0.14 then
-                part.Material = Enum.Material.Brick
-            elseif lum > 0.72 then
-                part.Material = Enum.Material.Concrete
-            else
-                part.Material = Enum.Material.Slate
-            end
-            part.Reflectance = 0.04
-            part.CastShadow = true
-        elseif volume >= 16 then
-            part.Material = Enum.Material.Slate
-            part.Reflectance = 0.08
-            part.CastShadow = true
-        else
-            -- Detalhes pequenos sem sombra para não afundar o FPS
-            part.CastShadow = false
-        end
-    else
-        if volume >= 16 then
-            part.CastShadow = true
-        end
-    end
-end
-
-local function processarObjeto(obj)
-    if not ativo then return end
-    if isPlayerCharacter(obj) then return end
-
-    if obj:IsA("BasePart") then
-        aplicarRealismoForteParte(obj)
-    elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
-        if not SavedEmitters[obj] then
-            SavedEmitters[obj] = {
-                Enabled = obj.Enabled,
-                Rate = (obj:IsA("ParticleEmitter") and obj.Rate) or nil
-            }
-        end
-        if obj:IsA("ParticleEmitter") and obj.Rate > 12 then
-            obj.Rate = math.clamp(math.floor(obj.Rate * 0.35), 3, 12)
-        end
-    end
-end
-
-local function ativarUltraRealismo()
-    -- Sem mexer em ClockTime, Sky ou Atmosphere: foca em sombras fortes, contraste e reflexos
-    Lighting.GlobalShadows = true
-    Lighting.Brightness = math.max(OrigLighting.Brightness, 2.75)
-    Lighting.ExposureCompensation = 0.12
-    Lighting.Ambient = Color3.fromRGB(48, 52, 60)
-    Lighting.OutdoorAmbient = Color3.fromRGB(88, 94, 106)
-    Lighting.EnvironmentDiffuseScale = 1.0
-    Lighting.EnvironmentSpecularScale = 1.0
-
-    local cc = Lighting:FindFirstChild("UltraRealismoCC")
-    if not cc then
-        cc = Instance.new("ColorCorrectionEffect")
-        cc.Name = "UltraRealismoCC"
-        cc.Parent = Lighting
-        table.insert(CreatedEffects, cc)
-    end
-    cc.Enabled = true
-    cc.Contrast = 0.28
-    cc.Saturation = 0.18
-    cc.Brightness = 0.02
-
-    local bloom = Lighting:FindFirstChild("UltraRealismoBloom")
-    if not bloom then
-        bloom = Instance.new("BloomEffect")
-        bloom.Name = "UltraRealismoBloom"
-        bloom.Parent = Lighting
-        table.insert(CreatedEffects, bloom)
-    end
-    bloom.Enabled = true
-    bloom.Intensity = 0.42
-    bloom.Size = 22
-    bloom.Threshold = 1.05
-
-    pcall(function()
-        settings().Rendering.QualityLevel = Enum.QualityLevel.Level08
-    end)
-
-    local itens = Workspace:GetDescendants()
-    for i = 1, #itens do
-        if not ativo then return end
-        processarObjeto(itens[i])
-        if i % 350 == 0 then
-            RunService.Heartbeat:Wait()
-        end
-    end
-
-    if DescendantConn then DescendantConn:Disconnect() end
-    DescendantConn = Workspace.DescendantAdded:Connect(processarObjeto)
-end
-
-local function desativarUltraRealismo()
-    if DescendantConn then
-        DescendantConn:Disconnect()
-        DescendantConn = nil
-    end
-
-    Lighting.GlobalShadows = OrigLighting.GlobalShadows
-    Lighting.Brightness = OrigLighting.Brightness
-    Lighting.ExposureCompensation = OrigLighting.ExposureCompensation
-    Lighting.Ambient = OrigLighting.Ambient
-    Lighting.OutdoorAmbient = OrigLighting.OutdoorAmbient
-    Lighting.EnvironmentDiffuseScale = OrigLighting.EnvironmentDiffuseScale
-    Lighting.EnvironmentSpecularScale = OrigLighting.EnvironmentSpecularScale
-
-    for _, eff in ipairs(CreatedEffects) do
-        if eff and eff.Parent then
-            eff:Destroy()
-        end
-    end
-    table.clear(CreatedEffects)
-
-    for obj, data in pairs(SavedParts) do
-        if obj and obj.Parent then
-            obj.Material = data.Material
-            obj.CastShadow = data.CastShadow
-            obj.Reflectance = data.Reflectance
-        end
-    end
-    table.clear(SavedParts)
-
-    for obj, data in pairs(SavedEmitters) do
-        if obj and obj.Parent then
-            obj.Enabled = data.Enabled
-            if data.Rate and obj:IsA("ParticleEmitter") then
-                obj.Rate = data.Rate
-            end
-        end
-    end
-    table.clear(SavedEmitters)
-
-    pcall(function()
-        settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
-    end)
-end
-
-ToggleBtn.MouseButton1Click:Connect(function()
-    ativo = not ativo
-    if ativo then
-        ToggleBtn.Text = "ULTRA: ON"
-        ToggleBtn.BackgroundColor3 = Color3.fromRGB(35, 155, 70)
-        task.spawn(ativarUltraRealismo)
-    else
-        ToggleBtn.Text = "ULTRA: OFF"
-        ToggleBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
-        desativarUltraRealismo()
-    end
+local on2 = false
+T2.MouseButton1Click:Connect(function()
+    on2 = not on2
+    T2.Text = on2 and "Extra: ON" or "Extra: OFF"
+    T2.BackgroundColor3 = on2 and Color3.fromRGB(0,150,70) or Color3.fromRGB(80,80,80)
+    RoundExtra.Visible = on2
 end)

@@ -51,7 +51,7 @@ local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, -28, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "FPS / LISO"
+Title.Text = "ULTRA REALISMO"
 Title.TextColor3 = Color3.fromRGB(235, 235, 235)
 Title.TextSize = 11
 Title.Font = Enum.Font.GothamBold
@@ -80,7 +80,7 @@ ToggleBtn.Name = "ToggleBtn"
 ToggleBtn.Size = UDim2.new(1, -16, 0, 32)
 ToggleBtn.Position = UDim2.new(0, 8, 0, 32)
 ToggleBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
-ToggleBtn.Text = "FPS BOOST: OFF"
+ToggleBtn.Text = "ULTRA: OFF"
 ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ToggleBtn.TextSize = 11
 ToggleBtn.Font = Enum.Font.GothamBold
@@ -108,7 +108,6 @@ TopBar.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        -- Converte posição inicial para offset puro para evitar pulo na tela
         startPos = UDim2.new(0, MainFrame.AbsolutePosition.X, 0, MainFrame.AbsolutePosition.Y)
         MainFrame.Position = startPos
 
@@ -150,18 +149,24 @@ MinBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- MOTOR ANTI-LAG / MODO MASSINHA (POTATO)
+-- MOTOR ULTRA REALISMO FORTE (SEM MEXER NO CÉU)
 -- ==========================================
-local boostAtivo = false
+local ativo = false
 local DescendantConn = nil
 
--- Salva iluminação original para restaurar no OFF
 local OrigLighting = {
     GlobalShadows = Lighting.GlobalShadows,
-    FogEnd = Lighting.FogEnd,
-    FogStart = Lighting.FogStart,
-    Brightness = Lighting.Brightness
+    Brightness = Lighting.Brightness,
+    ExposureCompensation = Lighting.ExposureCompensation,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+    EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale
 }
+
+local SavedParts = {}
+local SavedEmitters = {}
+local CreatedEffects = {}
 
 local function isPlayerCharacter(obj)
     for _, plr in ipairs(Players:GetPlayers()) do
@@ -172,119 +177,217 @@ local function isPlayerCharacter(obj)
     return false
 end
 
-local function otimizarObjeto(obj)
-    if not boostAtivo then return end
-    if isPlayerCharacter(obj) then return end
-
-    -- Deixa paredes e blocos no modo massinha lisa (SmoothPlastic) e sem sombra
-    if obj:IsA("BasePart") then
-        obj.Material = Enum.Material.SmoothPlastic
-        obj.Reflectance = 0
-        obj.CastShadow = false
-        
-        if obj:IsA("MeshPart") then
-            obj.TextureID = ""
+local function hasCustomSurface(part)
+    if part:FindFirstChildOfClass("SurfaceAppearance") then
+        return true
+    end
+    if part:IsA("MeshPart") and part.TextureID ~= "" then
+        return true
+    end
+    for _, child in ipairs(part:GetChildren()) do
+        if child:IsA("Texture") or child:IsA("Decal") then
+            return true
         end
+    end
+    return false
+end
 
-        -- Remove folhas e vegetação comum pelo nome
-        local nome = string.lower(obj.Name)
-        if string.find(nome, "leaf") or string.find(nome, "leaves") or string.find(nome, "folha") or string.find(nome, "bush") or string.find(nome, "arbusto") or string.find(nome, "grass") or string.find(nome, "grama") then
-            obj.Transparency = 1
-            obj.CanCollide = false
+local function aplicarRealismoForteParte(part)
+    if not SavedParts[part] then
+        SavedParts[part] = {
+            Material = part.Material,
+            CastShadow = part.CastShadow,
+            Reflectance = part.Reflectance
+        }
+    end
+
+    local mat = part.Material
+    local sx, sy, sz = part.Size.X, part.Size.Y, part.Size.Z
+    local volume = sx * sy * sz
+    local isFloor = (sx >= 10 and sz >= 10 and sy <= 2.5)
+    local isWall = (math.max(sx, sz) >= 6 and sy >= 4 and math.min(sx, sz) <= 3.5)
+
+    -- Vidro, metal e superfícies brilhantes com reflexo forte
+    if mat == Enum.Material.Glass or mat == Enum.Material.ForceField then
+        part.Reflectance = math.max(part.Reflectance, 0.45)
+        part.CastShadow = true
+        return
+    elseif mat == Enum.Material.Metal or mat == Enum.Material.CorrodedMetal or mat == Enum.Material.DiamondPlate then
+        part.Material = Enum.Material.CorrodedMetal
+        part.Reflectance = math.max(part.Reflectance, 0.35)
+        part.CastShadow = true
+        return
+    end
+
+    -- Se já possui textura própria, mantém o material e dá sombra em peças relevantes
+    if hasCustomSurface(part) then
+        if volume >= 12 then
+            part.CastShadow = true
+            if isFloor then
+                part.Reflectance = math.max(part.Reflectance, 0.14)
+            end
         end
+        return
+    end
 
-    -- Remove texturas coladas em paredes (Decals, Textures, SurfaceAppearance)
-    elseif obj:IsA("Decal") or obj:IsA("Texture") then
-        obj.Transparency = 1
-    elseif obj:IsA("SurfaceAppearance") then
-        obj:Destroy()
+    -- Paredes, pisos e blocos lisos ganham textura/relevo marcante
+    if mat == Enum.Material.SmoothPlastic or mat == Enum.Material.Plastic then
+        local c = part.Color
+        local lum = (c.R * 0.299 + c.G * 0.587 + c.B * 0.114)
 
-    -- Remove partículas, fumaça, fogo, brilhos e luzes extras
-    elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
-        obj.Enabled = false
-    elseif obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
-        obj.Enabled = false
+        if isFloor then
+            part.Material = (lum < 0.35) and Enum.Material.Slate or Enum.Material.Cobblestone
+            part.Reflectance = 0.18
+            part.CastShadow = true
+        elseif isWall then
+            if c.R > c.G + 0.14 and c.R > c.B + 0.14 then
+                part.Material = Enum.Material.Brick
+            elseif lum > 0.72 then
+                part.Material = Enum.Material.Concrete
+            else
+                part.Material = Enum.Material.Slate
+            end
+            part.Reflectance = 0.04
+            part.CastShadow = true
+        elseif volume >= 16 then
+            part.Material = Enum.Material.Slate
+            part.Reflectance = 0.08
+            part.CastShadow = true
+        else
+            -- Detalhes pequenos sem sombra para não afundar o FPS
+            part.CastShadow = false
+        end
+    else
+        if volume >= 16 then
+            part.CastShadow = true
+        end
     end
 end
 
-local function ativarPotatoMode()
-    -- Limpa neblina, sombras e pós-processamento pesado
-    Lighting.GlobalShadows = false
-    Lighting.FogEnd = 9e9
-    Lighting.FogStart = 9e9
-    
-    for _, eff in ipairs(Lighting:GetChildren()) do
-        if eff:IsA("PostEffect") or eff:IsA("Atmosphere") or eff:IsA("Clouds") then
-            if eff:IsA("PostEffect") then
-                eff.Enabled = false
-            else
-                eff:Destroy()
-            end
+local function processarObjeto(obj)
+    if not ativo then return end
+    if isPlayerCharacter(obj) then return end
+
+    if obj:IsA("BasePart") then
+        aplicarRealismoForteParte(obj)
+    elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
+        if not SavedEmitters[obj] then
+            SavedEmitters[obj] = {
+                Enabled = obj.Enabled,
+                Rate = (obj:IsA("ParticleEmitter") and obj.Rate) or nil
+            }
+        end
+        if obj:IsA("ParticleEmitter") and obj.Rate > 12 then
+            obj.Rate = math.clamp(math.floor(obj.Rate * 0.35), 3, 12)
         end
     end
+end
 
-    -- Limpa água e grama do terreno nativo
-    local terrain = Workspace:FindFirstChildOfClass("Terrain")
-    if terrain then
-        terrain.WaterWaveSize = 0
-        terrain.WaterWaveSpeed = 0
-        terrain.WaterReflectance = 0
-        terrain.WaterTransparency = 0
-        pcall(function()
-            sethiddenproperty(terrain, "Decoration", false)
-        end)
+local function ativarUltraRealismo()
+    -- Sem mexer em ClockTime, Sky ou Atmosphere: foca em sombras fortes, contraste e reflexos
+    Lighting.GlobalShadows = true
+    Lighting.Brightness = math.max(OrigLighting.Brightness, 2.75)
+    Lighting.ExposureCompensation = 0.12
+    Lighting.Ambient = Color3.fromRGB(48, 52, 60)
+    Lighting.OutdoorAmbient = Color3.fromRGB(88, 94, 106)
+    Lighting.EnvironmentDiffuseScale = 1.0
+    Lighting.EnvironmentSpecularScale = 1.0
+
+    local cc = Lighting:FindFirstChild("UltraRealismoCC")
+    if not cc then
+        cc = Instance.new("ColorCorrectionEffect")
+        cc.Name = "UltraRealismoCC"
+        cc.Parent = Lighting
+        table.insert(CreatedEffects, cc)
     end
+    cc.Enabled = true
+    cc.Contrast = 0.28
+    cc.Saturation = 0.18
+    cc.Brightness = 0.02
 
-    -- Abaixa qualidade gráfica interna se suportado pelo executor
+    local bloom = Lighting:FindFirstChild("UltraRealismoBloom")
+    if not bloom then
+        bloom = Instance.new("BloomEffect")
+        bloom.Name = "UltraRealismoBloom"
+        bloom.Parent = Lighting
+        table.insert(CreatedEffects, bloom)
+    end
+    bloom.Enabled = true
+    bloom.Intensity = 0.42
+    bloom.Size = 22
+    bloom.Threshold = 1.05
+
     pcall(function()
-        settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Level08
     end)
 
-    -- Aplica em todo o mapa em lotes pequenos para não travar o celular na ativação
     local itens = Workspace:GetDescendants()
     for i = 1, #itens do
-        otimizarObjeto(itens[i])
-        if i % 400 == 0 then
+        if not ativo then return end
+        processarObjeto(itens[i])
+        if i % 350 == 0 then
             RunService.Heartbeat:Wait()
         end
     end
 
-    -- Monitora coisas novas que carregarem no mapa depois
     if DescendantConn then DescendantConn:Disconnect() end
-    DescendantConn = Workspace.DescendantAdded:Connect(otimizarObjeto)
+    DescendantConn = Workspace.DescendantAdded:Connect(processarObjeto)
 end
 
-local function desativarPotatoMode()
+local function desativarUltraRealismo()
     if DescendantConn then
         DescendantConn:Disconnect()
         DescendantConn = nil
     end
 
     Lighting.GlobalShadows = OrigLighting.GlobalShadows
-    Lighting.FogEnd = OrigLighting.FogEnd
-    Lighting.FogStart = OrigLighting.FogStart
+    Lighting.Brightness = OrigLighting.Brightness
+    Lighting.ExposureCompensation = OrigLighting.ExposureCompensation
+    Lighting.Ambient = OrigLighting.Ambient
+    Lighting.OutdoorAmbient = OrigLighting.OutdoorAmbient
+    Lighting.EnvironmentDiffuseScale = OrigLighting.EnvironmentDiffuseScale
+    Lighting.EnvironmentSpecularScale = OrigLighting.EnvironmentSpecularScale
 
-    for _, eff in ipairs(Lighting:GetChildren()) do
-        if eff:IsA("PostEffect") then
-            eff.Enabled = true
+    for _, eff in ipairs(CreatedEffects) do
+        if eff and eff.Parent then
+            eff:Destroy()
         end
     end
+    table.clear(CreatedEffects)
+
+    for obj, data in pairs(SavedParts) do
+        if obj and obj.Parent then
+            obj.Material = data.Material
+            obj.CastShadow = data.CastShadow
+            obj.Reflectance = data.Reflectance
+        end
+    end
+    table.clear(SavedParts)
+
+    for obj, data in pairs(SavedEmitters) do
+        if obj and obj.Parent then
+            obj.Enabled = data.Enabled
+            if data.Rate and obj:IsA("ParticleEmitter") then
+                obj.Rate = data.Rate
+            end
+        end
+    end
+    table.clear(SavedEmitters)
 
     pcall(function()
         settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
     end)
 end
 
--- Clique do Botão ON/OFF
 ToggleBtn.MouseButton1Click:Connect(function()
-    boostAtivo = not boostAtivo
-    if boostAtivo then
-        ToggleBtn.Text = "FPS BOOST: ON"
+    ativo = not ativo
+    if ativo then
+        ToggleBtn.Text = "ULTRA: ON"
         ToggleBtn.BackgroundColor3 = Color3.fromRGB(35, 155, 70)
-        task.spawn(ativarPotatoMode)
+        task.spawn(ativarUltraRealismo)
     else
-        ToggleBtn.Text = "FPS BOOST: OFF"
+        ToggleBtn.Text = "ULTRA: OFF"
         ToggleBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
-        desativarPotatoMode()
+        desativarUltraRealismo()
     end
 end)

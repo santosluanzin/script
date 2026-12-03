@@ -1,5 +1,6 @@
 -- ======================================================
--- SCRIPT: Respect Arena Aimbot - CORRIGIDO (Lock estável)
+-- SCRIPT: Respect Arena Aimbot - CORRIGIDO v2
+-- Correções: CurrentTarget preso, GetTarget nil prematuro, limpeza condicional
 -- ======================================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -98,7 +99,6 @@ local function IsRobloxFriend(tp)
     return FriendCache[tp.UserId]
 end
 
--- ✅ CORREÇÃO 1: keywords com fronteira de palavra
 local WEAPON_KEYWORDS = {
     "gun","rifle","pistol","smg","shotgun","sniper","ak","m4","glock","uzi","mp5",
     "revolver","carbine","weapon","arma","fuzil","sub"
@@ -113,7 +113,6 @@ local function NameLooksLikeWeapon(name)
     return false
 end
 
--- ✅ CORREÇÃO 2: cache de arma com TTL evita flicker de 1 frame
 local ArmedCache = {}
 local ARMED_CACHE_TTL = 0.35
 
@@ -152,7 +151,6 @@ local function HasWeaponInHand(player)
     return false
 end
 
--- ✅ CORREÇÃO 3: SafeZone menos agressiva
 local SAFE_ATTRS = { "InSafeZone", "SafeZone", "IsSafeZone" }
 local function IsInSafeZone(player)
     if not player or not player.Character then return false end
@@ -188,7 +186,7 @@ local function GetGuiParent()
 end
 
 -- ======================================================
--- GUI PRINCIPAL
+-- GUI
 -- ======================================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "RespectArenaAimbot"
@@ -401,9 +399,7 @@ MakeLabel("Tempo Retorno (s):", 1455, 130) local ReleaseTimeBox = MakeBox(1455, 
 local TracerBtn = MakeBtn("LINHAS NOS PÉS: " .. (Config.TracerEnabled and "ON" or "OFF"), 1495, Config.TracerEnabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
 MakeLabel("Dist. Linha:", 1535, 130) local TracerDistBox = MakeBox(1535, Config.TracerMaxDistance)
 
--- ======================================================
--- BOTÕES FLUTUANTES
--- ======================================================
+-- Botões flutuantes
 local ScreenLockBtn = Instance.new("TextButton", ScreenGui)
 ScreenLockBtn.Size = UDim2.new(0, 45, 0, 45)
 ScreenLockBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
@@ -416,7 +412,6 @@ ScreenLockBtn.Visible = Config.LockScreenEnabled
 ScreenLockBtn.Position = UDim2.new(Config.LockBtnX, 0, Config.LockBtnY, 0)
 Instance.new("UICorner", ScreenLockBtn).CornerRadius = UDim.new(1, 0)
 Instance.new("UIStroke", ScreenLockBtn).Thickness = 2
-
 local isScreenLocked = false
 
 local AutoPromptBtn = Instance.new("TextButton", ScreenGui)
@@ -431,7 +426,6 @@ AutoPromptBtn.Visible = Config.AutoPromptEnabled
 AutoPromptBtn.Position = UDim2.new(Config.PromptBtnX, 0, Config.PromptBtnY, 0)
 Instance.new("UICorner", AutoPromptBtn).CornerRadius = UDim.new(1, 0)
 Instance.new("UIStroke", AutoPromptBtn).Thickness = 2
-
 local isAutoPromptActive = false
 
 local TargetInfo = Instance.new("TextLabel", ScreenGui)
@@ -445,9 +439,7 @@ TargetInfo.TextSize = 14
 TargetInfo.Text = "Procurando Alvo..."
 TargetInfo.ZIndex = 10
 
--- ======================================================
--- TAMANHO
--- ======================================================
+-- Tamanho
 local OriginalHipHeight = nil
 local function ApplySizeBoost()
     local char = LocalPlayer.Character
@@ -483,9 +475,7 @@ local function ApplySizeBoost()
     pcall(function() if hum.HipHeight ~= expectedHip then hum.HipHeight = expectedHip end end)
 end
 
--- ======================================================
--- CÂMERA
--- ======================================================
+-- Câmera
 local cameraConns = {}
 local propConns = {}
 local lastWasInVehicle = false
@@ -571,13 +561,10 @@ local function stopCameraForce()
     if h then pcall(function() h.CameraOffset = Vector3.new(0, 0, 0) end) end
 end
 
--- ======================================================
--- TRACERS NOS PÉS
--- ======================================================
+-- Tracers
 local TracerFolder = Instance.new("Folder")
 TracerFolder.Name = "FeetTracersFolder"
 TracerFolder.Parent = workspace
-
 local TracerLines = {}
 
 local function RemoveTracer(player)
@@ -628,17 +615,14 @@ local function UpdateFeetTracers()
         if next(TracerLines) then ClearAllTracers() end
         return
     end
-
     local myChar = LocalPlayer.Character
     local myFeet = GetFeetPosition(myChar)
     if not myFeet then
         if next(TracerLines) then ClearAllTracers() end
         return
     end
-
     local maxDist = tonumber(Config.TracerMaxDistance) or 500
     local activePlayers = {}
-
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer then
             local char = p.Character
@@ -646,7 +630,6 @@ local function UpdateFeetTracers()
             local theirFeet = GetFeetPosition(char)
             local isFriend = IsRobloxFriend(p)
             local inSafe = IsInSafeZone(p)
-
             if char and hum and hum.Health > 0 and theirFeet and not isFriend and not inSafe then
                 local dist = (theirFeet - myFeet).Magnitude
                 if dist <= maxDist and dist > 0.05 then
@@ -665,15 +648,12 @@ local function UpdateFeetTracers()
             end
         end
     end
-
     for p in pairs(TracerLines) do
         if not activePlayers[p] then RemoveTracer(p) end
     end
 end
 
--- ======================================================
--- VIDA / KILL / ESP / AMIGOS
--- ======================================================
+-- Vida / Kill / ESP / Amigos
 local HealthBars = {}
 local HealthVisibilityCache = {}
 local HEALTH_VIS_TTL = 0.08
@@ -732,7 +712,6 @@ local function IsPointVisible(origin, targetPos, targetChar, targetPlayer)
     local dist = dir.Magnitude
     if dist <= 0.05 then return true end
     if targetPlayer and IsPlayerInVehicle(targetPlayer) then return true end
-
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
     local ignoreList = {}
@@ -741,11 +720,9 @@ local function IsPointVisible(origin, targetPos, targetChar, targetPlayer)
     if TracerFolder then table.insert(ignoreList, TracerFolder) end
     rp.FilterDescendantsInstances = ignoreList
     rp.IgnoreWater = true
-
     local currentOrigin = origin
     local remainingDist = dist
     local steps = 0
-
     while remainingDist > 0.05 and steps < 8 do
         steps = steps + 1
         local stepDir = (targetPos - currentOrigin)
@@ -1092,9 +1069,7 @@ Players.PlayerAdded:Connect(function(player)
     UpdateKillDisplay(player)
 end)
 
--- ======================================================
--- LISTA DE ALVOS
--- ======================================================
+-- Lista de alvos
 local ListFrame = Instance.new("Frame", ScreenGui)
 ListFrame.Size = UDim2.new(0, 250, 0, 400)
 ListFrame.Position = UDim2.new(0.5, 130, 0.5, -200)
@@ -1193,7 +1168,7 @@ local function IsPlayerMyTeammate(tp)
 end
 
 -- ======================================================
--- ✅ CORREÇÃO 4: SISTEMA DE COOLDOWN QUE NÃO SOLTA O LOCK
+-- ESTADO DE TARGETING
 -- ======================================================
 local DamageThreats = {}
 local CurrentTarget = nil
@@ -1203,25 +1178,17 @@ local activeTouch = nil
 local function StartArmedTurnReturn(p)
     if not p or not Config.ArmedLockEnabled then return end
     local retTime = tonumber(Config.ManualReleaseTime) or 0
-    if retTime > 0 then
-        ArmedTurnCooldown[p] = tick() + retTime
-    end
+    if retTime > 0 then ArmedTurnCooldown[p] = tick() + retTime end
 end
 
--- ✅ AGORA: só pausa se o alvo NÃO for o atual travado.
--- Assim, se o cooldown for do alvo atual, NÃO solta a mira.
 local function IsArmedTurnPaused(p, currentTarget)
     if not p or not Config.ArmedLockEnabled then return false end
     local retTime = tonumber(Config.ManualReleaseTime) or 0
     if retTime <= 0 then return false end
-    -- ⚠️ Se o alvo pausado É o alvo atual, não pausa (evita soltar do nada)
     if currentTarget and p == currentTarget then return false end
     local until_t = ArmedTurnCooldown[p]
     if not until_t then return false end
-    if tick() >= until_t then
-        ArmedTurnCooldown[p] = nil
-        return false
-    end
+    if tick() >= until_t then ArmedTurnCooldown[p] = nil return false end
     return true
 end
 
@@ -1279,9 +1246,7 @@ TargetHighlight.OutlineColor = Color3.fromRGB(255, 255, 255)
 TargetHighlight.OutlineTransparency = 0
 TargetHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 
--- ======================================================
--- VISIBILIDADE E MIRA
--- ======================================================
+-- Visibilidade
 local function IsVisible(part)
     Camera = workspace.CurrentCamera
     if not part or not Camera then return false end
@@ -1407,9 +1372,7 @@ local function GetScreenDistanceToPlayer(p)
     return Vector2.new(sp.X - c.X, sp.Y - c.Y).Magnitude, true
 end
 
--- ======================================================
--- LABEL ARMADO
--- ======================================================
+-- Armed Label
 local ArmedLabels = {}
 
 local function GetArmedLabel(player)
@@ -1439,9 +1402,7 @@ end
 
 local function UpdateAllArmedLabels()
     if not Config.ShowArmedLabel then
-        for _, bgui in pairs(ArmedLabels) do
-            if bgui then bgui.Enabled = false end
-        end
+        for _, bgui in pairs(ArmedLabels) do if bgui then bgui.Enabled = false end end
         return
     end
     local myChar = LocalPlayer.Character
@@ -1454,9 +1415,7 @@ local function UpdateAllArmedLabels()
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             local hasWep = HasWeaponInHand(p)
             local inRange = true
-            if myRoot and hrp then
-                inRange = ((hrp.Position - myRoot.Position).Magnitude <= Config.MaxDistance)
-            end
+            if myRoot and hrp then inRange = ((hrp.Position - myRoot.Position).Magnitude <= Config.MaxDistance) end
             local visible = (not Config.IgnoreWalls) or IsPlayerClearlyVisible(p)
             if hasWep and visible and inRange and head and hum and hum.Health > 0 and not IsPlayerMyTeammate(p) and not IsInSafeZone(p) then
                 local bgui = GetArmedLabel(p)
@@ -1479,9 +1438,7 @@ local function UpdateLockRing(tp)
     TargetHighlight.Adornee = tp.Character
 end
 
--- ======================================================
--- DETECÇÃO DE TIROS / AMEAÇAS
--- ======================================================
+-- Detecção de tiros
 local function GetEmitterPosition(sound)
     local node = sound
     local depth = 0
@@ -1606,8 +1563,7 @@ local function WatchBulletHoles(folder)
     folder.DescendantAdded:Connect(function(desc)
         task.wait(0.03)
         if desc:IsA("BasePart") then
-            TrackHole(desc)
-            OnBulletHoleAdded(desc)
+            TrackHole(desc) OnBulletHoleAdded(desc)
         elseif desc:IsA("Decal") or desc:IsA("Texture") then
             local p = desc.Parent
             if p and p:IsA("BasePart") then OnBulletHoleAdded(p) end
@@ -1692,7 +1648,7 @@ if LocalPlayer.Character then HookDamageDetection(LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(HookDamageDetection)
 
 -- ======================================================
--- TARGETING
+-- TARGETING ✅ CORRIGIDO
 -- ======================================================
 local function GetThreatTarget()
     if next(DamageThreats) then
@@ -1751,12 +1707,32 @@ local function GetNormalTarget()
     return best, "fov"
 end
 
+-- ✅ GetTarget corrigido: nunca retorna nil prematuro, limpa CurrentTarget inválido
 local function GetTarget()
+    -- 1) Se CurrentTarget existe, tenta mantê-lo (sticky)
+    if CurrentTarget then
+        local isValid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
+        if isValid then
+            local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
+            if insideSticky then
+                return CurrentTarget, (Config.ArmedLockEnabled and "armed_sticky" or "sticky")
+            end
+        else
+            -- ✅ Limpa só quando realmente inválido
+            CurrentTarget = nil
+        end
+    end
+
+    -- 2) ArmedLock: busca armado; se não achar, cai pro threat
     if Config.ArmedLockEnabled then
         local armedP, armedS = FindArmedTarget()
         if armedP then return armedP, armedS end
+        local t, s = GetThreatTarget()
+        if t then return t, s end
         return nil, nil
     end
+
+    -- 3) Modo normal: FOV → threat
     local normalP, normalS = GetNormalTarget()
     if normalP then return normalP, normalS end
     local t, s = GetThreatTarget()
@@ -1765,7 +1741,7 @@ local function GetTarget()
 end
 
 -- ======================================================
--- ATUALIZAÇÃO VISUAL DA UI
+-- UI UPDATE
 -- ======================================================
 function UpdateVisuals()
     AimToggle.BackgroundColor3 = Config.Enabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
@@ -1831,9 +1807,7 @@ function UpdateVisuals()
     TracerDistBox.Text = tostring(Config.TracerMaxDistance)
 end
 
--- ======================================================
--- HANDLERS
--- ======================================================
+-- Handlers
 local minimized = false
 MinimizeBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
@@ -2002,9 +1976,7 @@ local function MakeDraggable(g, f)
         end
     end)
     g.InputChanged:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
-            di = i
-        end
+        if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then di = i end
     end)
     UserInputService.InputChanged:Connect(function(i)
         if i == di and dr then
@@ -2034,10 +2006,11 @@ Players.PlayerRemoving:Connect(function(p)
         HealthBars[p] = nil
     end
     KillDiff[p] = nil HealthVisibilityCache[p] = nil DamageThreats[p] = nil
+    if CurrentTarget == p then CurrentTarget = nil end
 end)
 
 -- ======================================================
--- LOOP PRINCIPAL (CORRIGIDO)
+-- LOOP PRINCIPAL ✅ CORRIGIDO
 -- ======================================================
 RunService.RenderStepped:Connect(function()
     if RobloxMenuOpen then
@@ -2082,6 +2055,15 @@ RunService.RenderStepped:Connect(function()
         if now - t.startTime > ttl then DamageThreats[p] = nil end
     end
 
+    -- ✅ Limpa CurrentTarget se o alvo morreu/ficou inválido
+    if CurrentTarget then
+        local c = CurrentTarget.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        if not c or not h or h.Health <= 0 then
+            CurrentTarget = nil
+        end
+    end
+
     local targetPlayer, source = nil, nil
     if Config.Enabled then
         targetPlayer, source = GetTarget()
@@ -2097,7 +2079,12 @@ RunService.RenderStepped:Connect(function()
     FS.Color = targetPlayer and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
 
     if not targetPlayer or not targetPlayer.Character then
-        CurrentTarget = nil
+        -- ✅ Não limpa CurrentTarget se ele ainda é válido
+        if CurrentTarget then
+            local c = CurrentTarget.Character
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+            if not c or not h or h.Health <= 0 then CurrentTarget = nil end
+        end
         DestroyLockRing()
         TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF"
         TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
@@ -2126,7 +2113,6 @@ RunService.RenderStepped:Connect(function()
     end
 
     if not targetPart then
-        CurrentTarget = nil
         DestroyLockRing()
         TargetInfo.Text = "Procurando Inimigo..."
         TargetInfo.TextColor3 = Color3.fromRGB(255, 0, 0)
@@ -2138,7 +2124,6 @@ RunService.RenderStepped:Connect(function()
     UpdateLockRing(targetPlayer)
     local d3 = math.floor(GetPlayerDistance3D(targetPlayer))
 
-    -- ✅ CORREÇÃO: cooldown só do alvo anterior, e só pausa se NÃO for o alvo atual
     if Config.ArmedLockEnabled and previousTarget and previousTarget ~= targetPlayer then
         StartArmedTurnReturn(previousTarget)
     end
@@ -2154,7 +2139,6 @@ RunService.RenderStepped:Connect(function()
         TargetInfo.TextColor3 = Color3.fromRGB(0, 255, 0)
     end
 
-    -- ✅ CORREÇÃO CRÍTICA: passa o alvo atual para não pausar o próprio alvo travado
     if Config.ArmedLockEnabled and IsArmedTurnPaused(targetPlayer, targetPlayer) then
         return
     end

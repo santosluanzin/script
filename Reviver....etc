@@ -1,0 +1,215 @@
+-- MENU SCANNER (Bypass via ProximityPrompt e ClickDetector)
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+for _, n in ipairs({"MenuScanner_Delta", "BotaoRevistar_Delta", "BotaoExtra_Delta"}) do
+    local o = PlayerGui:FindFirstChild(n); if o then o:Destroy() end
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MenuScanner_Delta"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Parent = PlayerGui
+
+-- ===== MENU =====
+local Menu = Instance.new("Frame")
+Menu.Size = UDim2.new(0, 170, 0, 72)          -- altura aumentada
+Menu.Position = UDim2.new(0, 20, 0, 100)
+Menu.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Menu.BorderSizePixel = 0
+Menu.Active = true
+Menu.Draggable = true
+Menu.Parent = ScreenGui
+Instance.new("UICorner", Menu).CornerRadius = UDim.new(0, 6)
+
+local Input = Instance.new("TextBox")
+Input.Size = UDim2.new(1, -8, 0, 18)
+Input.Position = UDim2.new(0, 4, 0, 4)
+Input.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+Input.TextColor3 = Color3.fromRGB(255, 255, 255)
+Input.PlaceholderText = "Nome do 2º botão (ex: Algemar)"
+Input.Text = "Algemar"
+Input.TextSize = 10
+Input.Font = Enum.Font.Gotham
+Input.ClearTextOnFocus = false
+Input.Parent = Menu
+Instance.new("UICorner", Input).CornerRadius = UDim.new(0, 4)
+
+local T1 = Instance.new("TextButton")
+T1.Size = UDim2.new(0, 50, 0, 18)
+T1.Position = UDim2.new(0, 4, 0, 26)
+T1.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+T1.Text = "Revistar: OFF"
+T1.TextColor3 = Color3.new(1,1,1)
+T1.TextSize = 8
+T1.Font = Enum.Font.GothamBold
+T1.Parent = Menu
+Instance.new("UICorner", T1).CornerRadius = UDim.new(0, 4)
+
+local T2 = Instance.new("TextButton")
+T2.Size = UDim2.new(0, 50, 0, 18)
+T2.Position = UDim2.new(0, 58, 0, 26)
+T2.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+T2.Text = "Extra: OFF"
+T2.TextColor3 = Color3.new(1,1,1)
+T2.TextSize = 8
+T2.Font = Enum.Font.GothamBold
+T2.Parent = Menu
+Instance.new("UICorner", T2).CornerRadius = UDim.new(0, 4)
+
+-- ===== BOTÃO DE TRAVAR =====
+local Travar = Instance.new("TextButton")
+Travar.Size = UDim2.new(0, 160, 0, 18)
+Travar.Position = UDim2.new(0, 4, 0, 48)
+Travar.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+Travar.Text = "🔓 Travar: OFF"
+Travar.TextColor3 = Color3.new(1,1,1)
+Travar.TextSize = 9
+Travar.Font = Enum.Font.GothamBold
+Travar.Parent = Menu
+Instance.new("UICorner", Travar).CornerRadius = UDim.new(0, 4)
+
+-- ===== BOTÕES REDONDOS =====
+local RoundRevistar = Instance.new("TextButton")
+RoundRevistar.Name = "BotaoRevistar_Delta"
+RoundRevistar.Size = UDim2.new(0, 55, 0, 55)
+RoundRevistar.Position = UDim2.new(0, 200, 0, 300)
+RoundRevistar.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+RoundRevistar.Text = "REV"
+RoundRevistar.TextColor3 = Color3.new(1,1,1)
+RoundRevistar.TextSize = 11
+RoundRevistar.Font = Enum.Font.GothamBold
+RoundRevistar.Visible = false
+RoundRevistar.Active = true
+RoundRevistar.Parent = ScreenGui
+Instance.new("UICorner", RoundRevistar).CornerRadius = UDim.new(1, 0)
+
+local RoundExtra = Instance.new("TextButton")
+RoundExtra.Name = "BotaoExtra_Delta"
+RoundExtra.Size = UDim2.new(0, 55, 0, 55)
+RoundExtra.Position = UDim2.new(0, 265, 0, 300)
+RoundExtra.BackgroundColor3 = Color3.fromRGB(40, 180, 70)
+RoundExtra.Text = "EXTRA"
+RoundExtra.TextColor3 = Color3.new(1,1,1)
+RoundExtra.TextSize = 9
+RoundExtra.Font = Enum.Font.GothamBold
+RoundExtra.Visible = false
+RoundExtra.Active = true
+RoundExtra.Parent = ScreenGui
+Instance.new("UICorner", RoundExtra).CornerRadius = UDim.new(1, 0)
+
+-- ===== ESTADO DE TRAVA =====
+local travado = false
+
+-- ===== ARRASTAR (respeitando a trava) =====
+local function configurarArraste(botao)
+    local dragging, dragStart, startPos = false, nil, nil
+
+    botao.InputBegan:Connect(function(i)
+        if travado then return end
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = i.Position; startPos = botao.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(i)
+        if not dragging or travado then return end
+        if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+            local d = i.Position - dragStart
+            botao.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
+configurarArraste(RoundRevistar)
+configurarArraste(RoundExtra)
+
+-- ===== TOGGLE DE TRAVA =====
+Travar.MouseButton1Click:Connect(function()
+    travado = not travado
+    Travar.Text = travado and "🔒 Travar: ON" or "🔓 Travar: OFF"
+    Travar.BackgroundColor3 = travado and Color3.fromRGB(200, 150, 30) or Color3.fromRGB(80, 80, 80)
+
+    RoundRevistar.BorderSizePixel = travado and 2 or 0
+    RoundRevistar.BorderColor3 = Color3.fromRGB(255, 200, 50)
+    RoundExtra.BorderSizePixel = travado and 2 or 0
+    RoundExtra.BorderColor3 = Color3.fromRGB(255, 200, 50)
+end)
+
+-- ===== BYPASS (PROXIMITY PROMPTS & CLICK DETECTORS) =====
+local function tentarInteragir(textoAlvo)
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("ProximityPrompt") then
+            if string.find(v.ActionText:lower(), textoAlvo:lower()) or string.find(v.ObjectText:lower(), textoAlvo:lower()) then
+                print("[Scanner] ProximityPrompt Encontrado: " .. v:GetFullName())
+                pcall(function() v:InputHoldBegin() end)
+                task.wait(0.2)
+                pcall(function() v:InputHoldEnd() end)
+                return true
+            end
+        end
+    end
+
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("ClickDetector") then
+            pcall(function() fireclickdetector(v) end)
+        end
+    end
+
+    local botaoAlvo = nil
+    for _, v in ipairs(PlayerGui:GetDescendants()) do
+        if v:IsA("TextButton") and (v.Name:lower() == textoAlvo:lower() or v.Text:lower() == textoAlvo:lower()) then
+            botaoAlvo = v; break
+        end
+    end
+
+    if botaoAlvo then
+        local conns = getconnections(botaoAlvo.MouseButton1Click)
+        for _, c in pairs(conns) do
+            pcall(function() c:Fire() end)
+        end
+        pcall(function() botaoAlvo:Activate() end)
+        return true
+    end
+
+    return false
+end
+
+RoundRevistar.MouseButton1Click:Connect(function()
+    print("Tentando Revistar...")
+    local sucesso = tentarInteragir("Revistar")
+    if not sucesso then
+        print("Não encontrou nenhum sistema de interação.")
+    end
+end)
+
+RoundExtra.MouseButton1Click:Connect(function()
+    print("Tentando " .. Input.Text .. "...")
+    tentarInteragir(Input.Text)
+end)
+
+-- ===== TOGGLES DOS BOTÕES REDONDOS =====
+local on1 = false
+T1.MouseButton1Click:Connect(function()
+    on1 = not on1
+    T1.Text = on1 and "Revistar: ON" or "Revistar: OFF"
+    T1.BackgroundColor3 = on1 and Color3.fromRGB(0,150,70) or Color3.fromRGB(80,80,80)
+    RoundRevistar.Visible = on1
+end)
+
+local on2 = false
+T2.MouseButton1Click:Connect(function()
+    on2 = not on2
+    T2.Text = on2 and "Extra: ON" or "Extra: OFF"
+    T2.BackgroundColor3 = on2 and Color3.fromRGB(0,150,70) or Color3.fromRGB(80,80,80)
+    RoundExtra.Visible = on2
+end)

@@ -9,22 +9,21 @@ local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Remove UI antiga se re-executar o script
 if PlayerGui:FindFirstChild("GraficosMultiUI") then
     PlayerGui.GraficosMultiUI:Destroy()
 end
 
 -- ==========================================
--- SISTEMA DE SALVAMENTO ENTRE SESSÕES
+-- SALVAMENTO
 -- ==========================================
 local SAVE_FILE = "graficos_7modos_config.json"
 
 local Config = {
-    modo = nil,            -- "LEGO", "PAPELAO", "REALISTA", "PEPPAPIG", "MINECRAFT", "NEON", "FPSLISO" ou nil
-    antiLag = false,       -- Botão específico ON/OFF para rodar liso
-    minimized = false,     -- Estado minimizado
-    posX = nil,            -- Posição X salva na tela
-    posY = nil             -- Posição Y salva na tela
+    modo = nil,
+    antiLagNivel = 0,
+    minimized = false,
+    posX = nil,
+    posY = nil
 }
 
 local function canUseFileAPI()
@@ -33,15 +32,14 @@ end
 
 local function salvarConfig()
     if not canUseFileAPI() then return end
-    local dataToSave = {
-        modo = Config.modo,
-        antiLag = Config.antiLag,
-        minimized = Config.minimized,
-        posX = Config.posX,
-        posY = Config.posY
-    }
     pcall(function()
-        writefile(SAVE_FILE, HttpService:JSONEncode(dataToSave))
+        writefile(SAVE_FILE, HttpService:JSONEncode({
+            modo = Config.modo,
+            antiLagNivel = Config.antiLagNivel,
+            minimized = Config.minimized,
+            posX = Config.posX,
+            posY = Config.posY
+        }))
     end)
 end
 
@@ -49,11 +47,14 @@ local function carregarConfig()
     if not canUseFileAPI() then return end
     pcall(function()
         if isfile(SAVE_FILE) then
-            local raw = readfile(SAVE_FILE)
-            local decoded = HttpService:JSONDecode(raw)
+            local decoded = HttpService:JSONDecode(readfile(SAVE_FILE))
             if typeof(decoded) == "table" then
                 Config.modo = decoded.modo
-                Config.antiLag = decoded.antiLag == true
+                if typeof(decoded.antiLagNivel) == "number" then
+                    Config.antiLagNivel = math.clamp(math.floor(decoded.antiLagNivel), 0, 100)
+                elseif decoded.antiLag == true then
+                    Config.antiLagNivel = 75
+                end
                 Config.minimized = decoded.minimized == true
                 if typeof(decoded.posX) == "number" then Config.posX = decoded.posX end
                 if typeof(decoded.posY) == "number" then Config.posY = decoded.posY end
@@ -65,7 +66,7 @@ end
 carregarConfig()
 
 -- ==========================================
--- CRIAÇÃO DA INTERFACE COMPACTA E ARRASTÁVEL
+-- UI
 -- ==========================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "GraficosMultiUI"
@@ -75,29 +76,24 @@ ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 168, 0, 276)
+MainFrame.Size = UDim2.new(0, 174, 0, 292)
 if Config.posX and Config.posY then
     MainFrame.Position = UDim2.new(0, Config.posX, 0, Config.posY)
 else
-    MainFrame.Position = UDim2.new(0.5, -84, 0.18, 0)
+    MainFrame.Position = UDim2.new(0.5, -87, 0.16, 0)
 end
 MainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
 MainFrame.BorderSizePixel = 0
 MainFrame.ClipsDescendants = true
 MainFrame.Parent = ScreenGui
 
-local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 8)
-MainCorner.Parent = MainFrame
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 
 local MainStroke = Instance.new("UIStroke")
 MainStroke.Color = Color3.fromRGB(60, 60, 72)
-MainStroke.Thickness = 1
 MainStroke.Parent = MainFrame
 
--- Barra Superior
 local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
 TopBar.Size = UDim2.new(1, 0, 0, 24)
 TopBar.BackgroundColor3 = Color3.fromRGB(28, 28, 35)
 TopBar.BorderSizePixel = 0
@@ -115,7 +111,6 @@ Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = TopBar
 
 local MinBtn = Instance.new("TextButton")
-MinBtn.Name = "MinBtn"
 MinBtn.Size = UDim2.new(0, 20, 0, 20)
 MinBtn.Position = UDim2.new(1, -22, 0, 2)
 MinBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 58)
@@ -125,31 +120,54 @@ MinBtn.TextSize = 14
 MinBtn.Font = Enum.Font.GothamBold
 MinBtn.Parent = TopBar
 
-local MinCorner = Instance.new("UICorner")
-MinCorner.CornerRadius = UDim.new(0, 4)
-MinCorner.Parent = MinBtn
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 4)
 
--- Botão Específico ANTI-LAG ON / OFF
-local AntiLagBtn = Instance.new("TextButton")
-AntiLagBtn.Name = "AntiLagBtn"
-AntiLagBtn.Size = UDim2.new(1, -10, 0, 28)
-AntiLagBtn.Position = UDim2.new(0, 5, 0, 28)
-AntiLagBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
-AntiLagBtn.Text = "ANTI-LAG: OFF"
-AntiLagBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-AntiLagBtn.TextSize = 11
-AntiLagBtn.Font = Enum.Font.GothamBold
-AntiLagBtn.Parent = MainFrame
+local SliderBox = Instance.new("Frame")
+SliderBox.Size = UDim2.new(1, -10, 0, 38)
+SliderBox.Position = UDim2.new(0, 5, 0, 28)
+SliderBox.BackgroundColor3 = Color3.fromRGB(26, 26, 33)
+SliderBox.BorderSizePixel = 0
+SliderBox.Parent = MainFrame
+Instance.new("UICorner", SliderBox).CornerRadius = UDim.new(0, 6)
 
-local AntiLagCorner = Instance.new("UICorner")
-AntiLagCorner.CornerRadius = UDim.new(0, 6)
-AntiLagCorner.Parent = AntiLagBtn
+local SliderLabel = Instance.new("TextLabel")
+SliderLabel.Size = UDim2.new(1, -10, 0, 16)
+SliderLabel.Position = UDim2.new(0, 5, 0, 2)
+SliderLabel.BackgroundTransparency = 1
+SliderLabel.Text = "EXTRA ABAIXO DO 1: 0%"
+SliderLabel.TextColor3 = Color3.fromRGB(235, 235, 245)
+SliderLabel.TextSize = 9
+SliderLabel.Font = Enum.Font.GothamBold
+SliderLabel.TextXAlignment = Enum.TextXAlignment.Left
+SliderLabel.Parent = SliderBox
 
--- Lista de Botões dos 7 Modos
+local TrackBg = Instance.new("Frame")
+TrackBg.Size = UDim2.new(1, -12, 0, 10)
+TrackBg.Position = UDim2.new(0, 6, 0, 22)
+TrackBg.BackgroundColor3 = Color3.fromRGB(45, 45, 56)
+TrackBg.BorderSizePixel = 0
+TrackBg.Parent = SliderBox
+Instance.new("UICorner", TrackBg).CornerRadius = UDim.new(1, 0)
+
+local TrackFill = Instance.new("Frame")
+TrackFill.Size = UDim2.new(0, 0, 1, 0)
+TrackFill.BackgroundColor3 = Color3.fromRGB(35, 155, 70)
+TrackFill.BorderSizePixel = 0
+TrackFill.Parent = TrackBg
+Instance.new("UICorner", TrackFill).CornerRadius = UDim.new(1, 0)
+
+local SliderKnob = Instance.new("Frame")
+SliderKnob.Size = UDim2.new(0, 14, 0, 14)
+SliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+SliderKnob.Position = UDim2.new(0, 0, 0.5, 0)
+SliderKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+SliderKnob.BorderSizePixel = 0
+SliderKnob.Parent = TrackBg
+Instance.new("UICorner", SliderKnob).CornerRadius = UDim.new(1, 0)
+
 local ListFrame = Instance.new("ScrollingFrame")
-ListFrame.Name = "ListFrame"
-ListFrame.Size = UDim2.new(1, -10, 1, -62)
-ListFrame.Position = UDim2.new(0, 5, 0, 60)
+ListFrame.Size = UDim2.new(1, -10, 1, -72)
+ListFrame.Position = UDim2.new(0, 5, 0, 70)
 ListFrame.BackgroundTransparency = 1
 ListFrame.BorderSizePixel = 0
 ListFrame.ScrollBarThickness = 3
@@ -162,35 +180,27 @@ UIListLayout.Padding = UDim.new(0, 4)
 UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 UIListLayout.Parent = ListFrame
 
--- Sistema de Arrastar (Touch & Mouse) + Clamp + Salvar Posição
-local dragging = false
-local dragInput, dragStart, startPos
+-- ==========================================
+-- DRAG DO MENU
+-- ==========================================
+local draggingMenu = false
+local dragInputMenu, dragStartMenu, startPosMenu
 
 local function clampPosition(x, y)
     local viewport = Workspace.CurrentCamera.ViewportSize
-    local maxX = math.max(0, viewport.X - MainFrame.AbsoluteSize.X)
-    local maxY = math.max(0, viewport.Y - MainFrame.AbsoluteSize.Y)
-    return math.clamp(x, 0, maxX), math.clamp(y, 0, maxY)
-end
-
-local function updateDrag(input)
-    local delta = input.Position - dragStart
-    local newX, newY = clampPosition(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
-    MainFrame.Position = UDim2.new(0, newX, 0, newY)
-    Config.posX = newX
-    Config.posY = newY
+    return math.clamp(x, 0, math.max(0, viewport.X - MainFrame.AbsoluteSize.X)),
+           math.clamp(y, 0, math.max(0, viewport.Y - MainFrame.AbsoluteSize.Y))
 end
 
 TopBar.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = UDim2.new(0, MainFrame.AbsolutePosition.X, 0, MainFrame.AbsolutePosition.Y)
-        MainFrame.Position = startPos
-
+        draggingMenu = true
+        dragStartMenu = input.Position
+        startPosMenu = UDim2.new(0, MainFrame.AbsolutePosition.X, 0, MainFrame.AbsolutePosition.Y)
+        MainFrame.Position = startPosMenu
         input.Changed:Connect(function()
             if input.UserInputState == Enum.UserInputState.End then
-                dragging = false
+                draggingMenu = false
                 salvarConfig()
             end
         end)
@@ -199,35 +209,36 @@ end)
 
 TopBar.InputChanged:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-        dragInput = input
+        dragInputMenu = input
     end
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and dragging then
-        updateDrag(input)
+    if input == dragInputMenu and draggingMenu then
+        local delta = input.Position - dragStartMenu
+        local nx, ny = clampPosition(startPosMenu.X.Offset + delta.X, startPosMenu.Y.Offset + delta.Y)
+        MainFrame.Position = UDim2.new(0, nx, 0, ny)
+        Config.posX, Config.posY = nx, ny
     end
 end)
 
--- Minimizar (com salvamento)
 local function aplicarEstadoMinimizado(state)
     Config.minimized = state == true
     if Config.minimized then
         MainFrame.Size = UDim2.new(0, 122, 0, 24)
-        AntiLagBtn.Visible = false
+        SliderBox.Visible = false
         ListFrame.Visible = false
         MinBtn.Text = "+"
     else
-        MainFrame.Size = UDim2.new(0, 168, 0, 276)
-        AntiLagBtn.Visible = true
+        MainFrame.Size = UDim2.new(0, 174, 0, 292)
+        SliderBox.Visible = true
         ListFrame.Visible = true
         MinBtn.Text = "-"
     end
     if Config.posX and Config.posY then
         local cx, cy = clampPosition(Config.posX, Config.posY)
         MainFrame.Position = UDim2.new(0, cx, 0, cy)
-        Config.posX = cx
-        Config.posY = cy
+        Config.posX, Config.posY = cx, cy
     end
 end
 
@@ -237,38 +248,27 @@ MinBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- FILTROS: PEGA CHÃO E PAREDES, IGNORA CARROS E PERSONAGENS
+-- FILTROS
 -- ==========================================
 local function isPlayerCharacter(obj)
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Character and obj:IsDescendantOf(plr.Character) then
-            return true
-        end
+        if plr.Character and obj:IsDescendantOf(plr.Character) then return true end
     end
     return false
 end
 
+local VEHICLE_KEYWORDS = {
+    "car","carro","veiculo","veículo","vehicle","moto","bike","wheel",
+    "roda","chassis","truck","caminhao","caminhão"
+}
+
 local function isVehicle(obj)
     local current = obj
     while current and current ~= Workspace do
-        if current:IsA("VehicleSeat") then
-            return true
-        end
+        if current:IsA("VehicleSeat") then return true end
         local nome = string.lower(current.Name)
-        if string.find(nome, "car")
-            or string.find(nome, "carro")
-            or string.find(nome, "veiculo")
-            or string.find(nome, "veículo")
-            or string.find(nome, "vehicle")
-            or string.find(nome, "moto")
-            or string.find(nome, "bike")
-            or string.find(nome, "wheel")
-            or string.find(nome, "roda")
-            or string.find(nome, "chassis")
-            or string.find(nome, "truck")
-            or string.find(nome, "caminhao")
-            or string.find(nome, "caminhão") then
-            return true
+        for _, k in ipairs(VEHICLE_KEYWORDS) do
+            if string.find(nome, k, 1, true) then return true end
         end
         if current:IsA("Model") and current:FindFirstChildWhichIsA("VehicleSeat", true) then
             return true
@@ -289,11 +289,9 @@ local function shouldModifyPart(obj)
 end
 
 -- ==========================================
--- MOTOR ANTI-LAG (BOTÃO ON / OFF DEDICADO)
+-- MOTOR ANTI-LAG (AGORA COM NÍVEL TURBO CAOS EM 100%)
 -- ==========================================
-local AntiLagConn = nil
-local SavedLagEffects = {}
-local SavedLagShadows = {}
+local SavedLagProps = {}
 
 local OrigLighting = {
     GlobalShadows = Lighting.GlobalShadows,
@@ -301,115 +299,145 @@ local OrigLighting = {
     Ambient = Lighting.Ambient,
     OutdoorAmbient = Lighting.OutdoorAmbient,
     EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
-    EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale
+    EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+    ClockTime = Lighting.ClockTime,
+    ExposureCompensation = Lighting.ExposureCompensation
 }
 
-local function aplicarOtimizacaoLagObjeto(obj)
-    if not Config.antiLag then return end
-    if isPlayerCharacter(obj) then return end
+local function atualizarVisualSlider(percent)
+    local p = math.clamp(percent, 0, 100)
+    local ratio = p / 100
+    TrackFill.Size = UDim2.new(ratio, 0, 1, 0)
+    SliderKnob.Position = UDim2.new(ratio, 0, 0.5, 0)
+    if p == 0 then
+        SliderLabel.Text = "EXTRA ABAIXO DO 1: OFF (0%)"
+        TrackFill.BackgroundColor3 = Color3.fromRGB(90, 90, 105)
+    elseif p <= 35 then
+        SliderLabel.Text = string.format("ABAIXO DO 1: %d%% (Leve)", p)
+        TrackFill.BackgroundColor3 = Color3.fromRGB(55, 165, 95)
+    elseif p <= 70 then
+        SliderLabel.Text = string.format("ABAIXO DO 1: %d%% (Forte)", p)
+        TrackFill.BackgroundColor3 = Color3.fromRGB(220, 155, 45)
+    elseif p < 100 then
+        SliderLabel.Text = string.format("ABAIXO DO 1: %d%% (Extremo)", p)
+        TrackFill.BackgroundColor3 = Color3.fromRGB(215, 65, 65)
+    else
+        SliderLabel.Text = "TURBO CAOS: 100% (SEM VOLTA)"
+        TrackFill.BackgroundColor3 = Color3.fromRGB(255, 20, 20)
+    end
+end
 
-    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
-        if SavedLagEffects[obj] == nil then
-            SavedLagEffects[obj] = obj.Enabled
-        end
-        obj.Enabled = false
-    elseif obj:IsA("PostEffect") then
-        if SavedLagEffects[obj] == nil then
-            SavedLagEffects[obj] = obj.Enabled
-        end
-        obj.Enabled = false
-    elseif obj:IsA("BasePart") and not obj:IsA("Terrain") then
-        if SavedLagShadows[obj] == nil then
-            SavedLagShadows[obj] = obj.CastShadow
+local function aplicarReducaoEmObjeto(obj, nivel)
+    if nivel <= 0 then return end
+    if isPlayerCharacter(obj) or isVehicle(obj) then return end
+
+    -- NÍVEL >= 26: sombras
+    if nivel >= 26 and obj:IsA("BasePart") and not obj:IsA("Terrain") then
+        if not SavedLagProps[obj] then
+            SavedLagProps[obj] = { CastShadow = obj.CastShadow }
+        elseif SavedLagProps[obj].CastShadow == nil then
+            SavedLagProps[obj].CastShadow = obj.CastShadow
         end
         obj.CastShadow = false
     end
-end
 
-local function setAntiLag(enabled)
-    Config.antiLag = enabled == true
-
-    if Config.antiLag then
-        AntiLagBtn.Text = "ANTI-LAG: ON"
-        AntiLagBtn.BackgroundColor3 = Color3.fromRGB(35, 155, 70)
-
-        Lighting.GlobalShadows = false
-        pcall(function()
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-        end)
-
-        local terrain = Workspace:FindFirstChildOfClass("Terrain")
-        if terrain then
-            terrain.WaterWaveSize = 0
-            terrain.WaterWaveSpeed = 0
-            terrain.WaterReflectance = 0
-            terrain.WaterTransparency = 0
-            pcall(function()
-                sethiddenproperty(terrain, "Decoration", false)
-            end)
+    -- NÍVEL >= 26: pós-efeitos
+    if nivel >= 26 and obj:IsA("PostEffect") then
+        if not SavedLagProps[obj] then
+            SavedLagProps[obj] = { Enabled = obj.Enabled }
+        elseif SavedLagProps[obj].Enabled == nil then
+            SavedLagProps[obj].Enabled = obj.Enabled
         end
-
-        task.spawn(function()
-            local desc = Workspace:GetDescendants()
-            for i = 1, #desc do
-                if not Config.antiLag then return end
-                aplicarOtimizacaoLagObjeto(desc[i])
-                if i % 500 == 0 then
-                    RunService.Heartbeat:Wait()
-                end
-            end
-        end)
-
-        if AntiLagConn then AntiLagConn:Disconnect() end
-        AntiLagConn = Workspace.DescendantAdded:Connect(aplicarOtimizacaoLagObjeto)
-    else
-        AntiLagBtn.Text = "ANTI-LAG: OFF"
-        AntiLagBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
-
-        if AntiLagConn then
-            AntiLagConn:Disconnect()
-            AntiLagConn = nil
-        end
-
-        Lighting.GlobalShadows = OrigLighting.GlobalShadows
-
-        for inst, wasEnabled in pairs(SavedLagEffects) do
-            if inst and inst.Parent then
-                inst.Enabled = wasEnabled
-            end
-        end
-        table.clear(SavedLagEffects)
-
-        for part, wasShadow in pairs(SavedLagShadows) do
-            if part and part.Parent then
-                part.CastShadow = wasShadow
-            end
-        end
-        table.clear(SavedLagShadows)
-
-        pcall(function()
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
-        end)
+        obj.Enabled = false
     end
 
-    salvarConfig()
+    -- NÍVEL >= 51: partículas e luzes
+    if nivel >= 51 then
+        if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke")
+            or obj:IsA("Fire") or obj:IsA("Sparkles")
+            or obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
+            if not SavedLagProps[obj] then
+                SavedLagProps[obj] = { Enabled = obj.Enabled }
+            elseif SavedLagProps[obj].Enabled == nil then
+                SavedLagProps[obj].Enabled = obj.Enabled
+            end
+            obj.Enabled = false
+        end
+    end
+
+    -- NÍVEL >= 76: decals e texturas
+    if nivel >= 76 and (obj:IsA("Decal") or obj:IsA("Texture")) then
+        if not SavedLagProps[obj] then
+            SavedLagProps[obj] = { Transparency = obj.Transparency }
+        elseif SavedLagProps[obj].Transparency == nil then
+            SavedLagProps[obj].Transparency = obj.Transparency
+        end
+        obj.Transparency = 1
+    end
+
+    -- ⚡ NÍVEL 100: TURBO CAOS
+    if nivel == 100 then
+        -- Remove Sky, Atmosphere, Clouds
+        if obj:IsA("Sky") or obj:IsA("Atmosphere") or obj:IsA("Clouds") then
+            if not SavedLagProps[obj] then
+                SavedLagProps[obj] = { Parent = obj.Parent }
+            end
+            obj.Parent = nil
+        end
+
+        -- Peças minúsculas ficam invisíveis (economiza draw calls)
+        if obj:IsA("BasePart") and not obj:IsA("Terrain") then
+            local vol = obj.Size.X * obj.Size.Y * obj.Size.Z
+            if vol < 2 then
+                if not SavedLagProps[obj] then
+                    SavedLagProps[obj] = { Transparency = obj.Transparency }
+                elseif SavedLagProps[obj].Transparency == nil then
+                    SavedLagProps[obj].Transparency = obj.Transparency
+                end
+                obj.Transparency = 1
+            end
+        end
+    end
 end
 
-AntiLagBtn.MouseButton1Click:Connect(function()
-    setAntiLag(not Config.antiLag)
-end)
+local function restaurarReducaoLag()
+    for inst, saved in pairs(SavedLagProps) do
+        if inst then
+            if saved.Parent ~= nil then
+                pcall(function() inst.Parent = saved.Parent end)
+            end
+            if inst.Parent then
+                if saved.CastShadow ~= nil and inst:IsA("BasePart") then
+                    inst.CastShadow = saved.CastShadow
+                end
+                if saved.Enabled ~= nil then
+                    pcall(function() inst.Enabled = saved.Enabled end)
+                end
+                if saved.Transparency ~= nil then
+                    pcall(function() inst.Transparency = saved.Transparency end)
+                end
+            end
+        end
+    end
+    table.clear(SavedLagProps)
+    Lighting.GlobalShadows = OrigLighting.GlobalShadows
+    Lighting.ClockTime = OrigLighting.ClockTime
+    Lighting.ExposureCompensation = OrigLighting.ExposureCompensation
+    pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic end)
+end
 
 -- ==========================================
--- ESTADO E BACKUP ORIGINAL DO MAPA (7 MODOS)
+-- ESTADO DOS MODOS
 -- ==========================================
 local modoAtivoEmExecucao = nil
-local DescendantConn = nil
-
 local SavedParts = {}
 local SavedTextures = {}
+local _texCache = {}
 local CreatedExtras = {}
 local studsCriados = 0
-local MAX_STUDS = 1200
+local MAX_STUDS = 250
+
+local aplicarModoCallback = nil
 
 local function salvarEstadoOriginalParte(part)
     if not SavedParts[part] then
@@ -430,27 +458,26 @@ end
 
 local function limparExtras()
     for _, item in ipairs(CreatedExtras) do
-        if item and item.Parent then
-            item:Destroy()
-        end
+        if item and item.Parent then item:Destroy() end
     end
     table.clear(CreatedExtras)
     studsCriados = 0
 end
 
 local function restaurarTudo()
-    if DescendantConn then
-        DescendantConn:Disconnect()
-        DescendantConn = nil
+    if _unifiedConn then
+        _unifiedConn:Disconnect()
+        _unifiedConn = nil
     end
 
     limparExtras()
 
-    if not Config.antiLag then
+    if Config.antiLagNivel == 0 then
         Lighting.GlobalShadows = OrigLighting.GlobalShadows
-        pcall(function()
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
-        end)
+        pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic end)
+    else
+        Lighting.GlobalShadows = false
+        pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
     end
 
     Lighting.Brightness = OrigLighting.Brightness
@@ -458,13 +485,14 @@ local function restaurarTudo()
     Lighting.OutdoorAmbient = OrigLighting.OutdoorAmbient
     Lighting.EnvironmentDiffuseScale = OrigLighting.EnvironmentDiffuseScale
     Lighting.EnvironmentSpecularScale = OrigLighting.EnvironmentSpecularScale
+    Lighting.ClockTime = OrigLighting.ClockTime
+    Lighting.ExposureCompensation = OrigLighting.ExposureCompensation
 
     for tex, data in pairs(SavedTextures) do
-        if tex and tex.Parent then
-            tex.Transparency = data.Transparency
-        end
+        if tex and tex.Parent then tex.Transparency = data.Transparency end
     end
     table.clear(SavedTextures)
+    table.clear(_texCache)
 
     for part, data in pairs(SavedParts) do
         if part and part.Parent then
@@ -486,15 +514,18 @@ local function restaurarTudo()
 end
 
 -- ==========================================
--- FUNÇÕES DE ESTILO POR MODO (PAREDES + CHÃO)
+-- ESTILOS POR MODO
 -- ==========================================
 local function ocultarTexturasFilhas(part, esconder)
     for _, child in ipairs(part:GetChildren()) do
         if child:IsA("Decal") or child:IsA("Texture") then
-            if not SavedTextures[child] then
-                SavedTextures[child] = { Transparency = child.Transparency }
+            local c = _texCache[child]
+            if not c then
+                c = { Transparency = child.Transparency }
+                _texCache[child] = c
+                SavedTextures[child] = c
             end
-            child.Transparency = esconder and 1 or SavedTextures[child].Transparency
+            child.Transparency = esconder and 1 or c.Transparency
         end
     end
 end
@@ -502,44 +533,29 @@ end
 local function adicionarPinosLego(part)
     if not part:IsA("Part") then return end
     if studsCriados >= MAX_STUDS then return end
+    if Config.antiLagNivel >= 40 then return end
 
     local sx, sy, sz = part.Size.X, part.Size.Y, part.Size.Z
-    if sx < 2 or sz < 2 then return end
-    -- Evita adicionar milhares de pinos em pisos gigantescos (ex: baseplate ou rua inteira)
-    if sx > 32 or sz > 32 or sy > 35 then return end
+    if sy > 4 then return end
+    if sx < 6 or sz < 6 then return end
+    if sx > 40 or sz > 40 then return end
 
-    local step = 3.5
-    local cols = math.clamp(math.floor(sx / step), 1, 5)
-    local rows = math.clamp(math.floor(sz / step), 1, 5)
-    local raio = 0.55
-    local altura = 0.35
-    local yTop = (sy * 0.5) + (altura * 0.5)
+    local stud = Instance.new("Part")
+    stud.Name = "ToyBrickStud"
+    stud.Shape = Enum.PartType.Cylinder
+    stud.Size = Vector3.new(0.35, 1.1, 1.1)
+    stud.Color = part.Color
+    stud.Material = Enum.Material.SmoothPlastic
+    stud.CastShadow = false
+    stud.Anchored = true
+    stud.CanCollide = false
+    stud.CanTouch = false
+    stud.CanQuery = false
+    stud.CFrame = part.CFrame * CFrame.new(0, (sy * 0.5) + 0.175, 0) * CFrame.Angles(0, 0, math.rad(90))
+    stud.Parent = part
 
-    for ix = 1, cols do
-        local px = (cols == 1) and 0 or (((ix - 1) / (cols - 1)) - 0.5) * (sx - 1.4)
-        for iz = 1, rows do
-            if studsCriados >= MAX_STUDS then return end
-            local pz = (rows == 1) and 0 or (((iz - 1) / (rows - 1)) - 0.5) * (sz - 1.4)
-
-            local stud = Instance.new("Part")
-            stud.Name = "ToyBrickStud"
-            stud.Shape = Enum.PartType.Cylinder
-            stud.Size = Vector3.new(altura, raio * 2, raio * 2)
-            stud.Color = part.Color
-            stud.Material = Enum.Material.SmoothPlastic
-            stud.Reflectance = 0.05
-            stud.CastShadow = false
-            stud.Anchored = true
-            stud.CanCollide = false
-            stud.CanTouch = false
-            stud.CanQuery = false
-            stud.CFrame = part.CFrame * CFrame.new(px, yTop, pz) * CFrame.Angles(0, 0, math.rad(90))
-            stud.Parent = part
-
-            studsCriados += 1
-            table.insert(CreatedExtras, stud)
-        end
-    end
+    studsCriados += 1
+    table.insert(CreatedExtras, stud)
 end
 
 local function aplicarEstilo(part)
@@ -560,7 +576,9 @@ local function aplicarEstilo(part)
         part.RightSurface = Enum.SurfaceType.Smooth
         if part:IsA("MeshPart") then part.TextureID = "" end
         ocultarTexturasFilhas(part, true)
-        adicionarPinosLego(part)
+        if Config.antiLagNivel < 75 then
+            adicionarPinosLego(part)
+        end
 
     elseif modoAtivoEmExecucao == "PAPELAO" then
         local var = ((math.floor(part.Position.X + part.Position.Z) % 3) * 10)
@@ -572,13 +590,11 @@ local function aplicarEstilo(part)
 
     elseif modoAtivoEmExecucao == "REALISTA" then
         part.Color = orig.Color
-        if not Config.antiLag then
-            part.CastShadow = true
-        end
-        ocultarTexturasFilhas(part, false)
+        part.CastShadow = (Config.antiLagNivel < 26)
+        ocultarTexturasFilhas(part, Config.antiLagNivel >= 76)
         local mat = orig.Material
         if mat == Enum.Material.Glass or mat == Enum.Material.Metal then
-            part.Reflectance = 0.3
+            part.Reflectance = (Config.antiLagNivel >= 51) and 0 or 0.3
         elseif mat == Enum.Material.SmoothPlastic or mat == Enum.Material.Plastic then
             local c = orig.Color
             local lum = (c.R * 0.299 + c.G * 0.587 + c.B * 0.114)
@@ -600,19 +616,7 @@ local function aplicarEstilo(part)
         part.CastShadow = false
         if part:IsA("MeshPart") then part.TextureID = "" end
         ocultarTexturasFilhas(part, true)
-
-        local vol = part.Size.X * part.Size.Y * part.Size.Z
-        if vol >= 16 and #CreatedExtras < 450 then
-            local hl = Instance.new("Highlight")
-            hl.Name = "CartoonOutline"
-            hl.Adornee = part
-            hl.FillTransparency = 1
-            hl.OutlineColor = Color3.fromRGB(20, 20, 25)
-            hl.OutlineTransparency = 0.15
-            hl.DepthMode = Enum.HighlightDepthMode.Occluded
-            hl.Parent = part
-            table.insert(CreatedExtras, hl)
-        end
+        part.Color = part.Color:Lerp(Color3.fromRGB(0, 0, 0), 0.08)
 
     elseif modoAtivoEmExecucao == "MINECRAFT" then
         part.Color = orig.Color
@@ -624,13 +628,13 @@ local function aplicarEstilo(part)
     elseif modoAtivoEmExecucao == "NEON" then
         local vol = part.Size.X * part.Size.Y * part.Size.Z
         if vol < 18 then
-            local h, _, _ = orig.Color:ToHSV()
+            local h = orig.Color:ToHSV()
             part.Color = Color3.fromHSV((h > 0 and h) or 0.55, 0.95, 1)
             part.Material = Enum.Material.Neon
         else
             part.Color = Color3.fromRGB(24, 26, 36)
             part.Material = Enum.Material.Metal
-            part.Reflectance = 0.25
+            part.Reflectance = (Config.antiLagNivel >= 51) and 0 or 0.25
         end
         if part:IsA("MeshPart") then part.TextureID = "" end
         ocultarTexturasFilhas(part, true)
@@ -646,7 +650,7 @@ local function aplicarEstilo(part)
 end
 
 local function configurarIluminacaoDoModo(modo)
-    if Config.antiLag then
+    if Config.antiLagNivel > 0 then
         Lighting.GlobalShadows = false
         pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
         return
@@ -716,6 +720,30 @@ local function configurarIluminacaoDoModo(modo)
     end
 end
 
+-- ==========================================
+-- CONEXÃO UNIFICADA
+-- ==========================================
+local _unifiedConn = nil
+
+local function _onNewDescendant(obj)
+    if modoAtivoEmExecucao then
+        aplicarEstilo(obj)
+    end
+    if Config.antiLagNivel > 0 then
+        aplicarReducaoEmObjeto(obj, Config.antiLagNivel)
+    end
+end
+
+local function _rebuildUnifiedConn()
+    if _unifiedConn then _unifiedConn:Disconnect() end
+    if modoAtivoEmExecucao or Config.antiLagNivel > 0 then
+        _unifiedConn = Workspace.DescendantAdded:Connect(_onNewDescendant)
+    end
+end
+
+-- ==========================================
+-- APLICAR MODO
+-- ==========================================
 local function ativarModo(novoModo, toggleIfSame)
     restaurarTudo()
 
@@ -723,6 +751,7 @@ local function ativarModo(novoModo, toggleIfSame)
         modoAtivoEmExecucao = nil
         Config.modo = nil
         salvarConfig()
+        _rebuildUnifiedConn()
         return
     end
 
@@ -733,23 +762,143 @@ local function ativarModo(novoModo, toggleIfSame)
     configurarIluminacaoDoModo(novoModo)
 
     local itens = Workspace:GetDescendants()
-    for i = 1, #itens do
+    local n = #itens
+    for i = 1, n do
         if modoAtivoEmExecucao ~= novoModo then return end
         aplicarEstilo(itens[i])
-        if i % 400 == 0 then
+        if i % 600 == 0 then
             RunService.Heartbeat:Wait()
         end
     end
 
-    DescendantConn = Workspace.DescendantAdded:Connect(function(obj)
-        if modoAtivoEmExecucao == novoModo then
-            aplicarEstilo(obj)
-        end
-    end)
+    _rebuildUnifiedConn()
+end
+
+aplicarModoCallback = function()
+    if Config.modo then
+        ativarModo(Config.modo, false)
+    end
 end
 
 -- ==========================================
--- CRIAÇÃO DOS 7 BOTÕES NO MENU
+-- SET ANTI-LAG
+-- ==========================================
+local function setAntiLagNivel(nivel, reaplicarModo)
+    local novoNivel = math.clamp(math.floor(nivel), 0, 100)
+    local mudou = (Config.antiLagNivel ~= novoNivel)
+    Config.antiLagNivel = novoNivel
+    atualizarVisualSlider(novoNivel)
+
+    if novoNivel == 0 then
+        restaurarReducaoLag()
+        _rebuildUnifiedConn()
+        if reaplicarModo and aplicarModoCallback then
+            task.spawn(aplicarModoCallback)
+        end
+        if mudou then salvarConfig() end
+        return
+    end
+
+    pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+    Lighting.GlobalShadows = false
+
+    if novoNivel >= 26 then
+        local terrain = Workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            terrain.WaterWaveSize = 0
+            terrain.WaterWaveSpeed = 0
+            terrain.WaterReflectance = 0
+            terrain.WaterTransparency = 0
+            pcall(function() sethiddenproperty(terrain, "Decoration", false) end)
+        end
+    end
+
+    -- TURBO CAOS: escurece o céu e reduz exposição
+    if novoNivel == 100 then
+        pcall(function() Lighting.ClockTime = 0 end)
+        pcall(function() Lighting.ExposureCompensation = -1 end)
+    end
+
+    _rebuildUnifiedConn()
+
+    task.spawn(function()
+        local desc = Workspace:GetDescendants()
+        local n = #desc
+        for i = 1, n do
+            if Config.antiLagNivel ~= novoNivel then return end
+            local obj = desc[i]
+            local cls = obj.ClassName
+            if cls == "Part" or cls == "MeshPart" or cls == "UnionOperation"
+                or cls == "PostEffect" or cls == "ParticleEmitter" or cls == "Trail"
+                or cls == "Smoke" or cls == "Fire" or cls == "Sparkles"
+                or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight"
+                or cls == "Decal" or cls == "Texture" then
+                aplicarReducaoEmObjeto(obj, novoNivel)
+            end
+            if i % 800 == 0 then
+                RunService.Heartbeat:Wait()
+            end
+        end
+    end)
+
+    if reaplicarModo and aplicarModoCallback then
+        task.spawn(aplicarModoCallback)
+    end
+
+    if mudou then salvarConfig() end
+end
+
+-- ==========================================
+-- SLIDER COM DEBOUNCE
+-- ==========================================
+local draggingSlider = false
+local _sliderPending = false
+local _sliderLastX = 0
+
+local function setNivelFromInputX(posX)
+    _sliderLastX = posX
+    if _sliderPending then return end
+    _sliderPending = true
+    task.defer(function()
+        _sliderPending = false
+        local absPos = TrackBg.AbsolutePosition.X
+        local absSize = TrackBg.AbsoluteSize.X
+        if absSize <= 0 then return end
+        local ratio = math.clamp((_sliderLastX - absPos) / absSize, 0, 1)
+        setAntiLagNivel(math.floor(ratio * 100 + 0.5), false)
+    end)
+end
+
+TrackBg.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        draggingSlider = true
+        setNivelFromInputX(input.Position.X)
+    end
+end)
+
+SliderKnob.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        draggingSlider = true
+        setNivelFromInputX(input.Position.X)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        setNivelFromInputX(input.Position.X)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+        draggingSlider = false
+        setAntiLagNivel(Config.antiLagNivel, true)
+        salvarConfig()
+    end
+end)
+
+-- ==========================================
+-- BOTÕES DOS MODOS
 -- ==========================================
 local OPCOES = {
     { id = "LEGO",      nome = "1. LEGO (Cor Casa)" },
@@ -777,7 +926,6 @@ end
 
 for index, opt in ipairs(OPCOES) do
     local btn = Instance.new("TextButton")
-    btn.Name = opt.id .. "Btn"
     btn.LayoutOrder = index
     btn.Size = UDim2.new(1, -4, 0, 28)
     btn.BackgroundColor3 = Color3.fromRGB(38, 38, 46)
@@ -792,9 +940,7 @@ for index, opt in ipairs(OPCOES) do
     pad.PaddingLeft = UDim.new(0, 8)
     pad.Parent = btn
 
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 5)
-    corner.Parent = btn
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
 
     BotoesUI[opt.id] = btn
 
@@ -807,10 +953,10 @@ for index, opt in ipairs(OPCOES) do
 end
 
 -- ==========================================
--- APLICAÇÃO AUTOMÁTICA DA CONFIGURAÇÃO SALVA
+-- INICIALIZAÇÃO
 -- ==========================================
 aplicarEstadoMinimizado(Config.minimized)
-setAntiLag(Config.antiLag)
+setAntiLagNivel(Config.antiLagNivel, false)
 atualizarVisualBotoes()
 
 if Config.modo and BotoesUI[Config.modo] then
@@ -818,4 +964,4 @@ if Config.modo and BotoesUI[Config.modo] then
         ativarModo(Config.modo, false)
         atualizarVisualBotoes()
     end)
-end
+end 

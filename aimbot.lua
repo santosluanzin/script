@@ -1,49 +1,94 @@
 -- ======================================================
--- SCRIPT: Respect Arena Aimbot - CORRIGIDO v2
--- Correções: CurrentTarget preso, GetTarget nil prematuro, limpeza condicional
+-- Respect Arena Aimbot - COMPLETO E LIMPO (Mobile / Luau)
+-- ESP EM TODOS: '@' acima da cabeca + MIRA A FRENTE (ON/OFF, x / -)
 -- ======================================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
+
 local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
 local Config = {
-    Enabled = false, AimPart = "Neck", FOV = 25, FOV_Sticky = 45, MaxDistance = 100,
-    FOVShape = "ROUND", FOVWidth = 50, FOVHeight = 50, HideFOVs = false,
-    TracerEnabled = false, TracerMaxDistance = 500,
-    Smoothness = 0.25, Prediction = 0.08, Locked = false, IgnoreTeam = true,
-    IgnoreWalls = false, ShowHealth = false, CameraForce = false, CameraOffsetRight = 2.5,
-    LockScreenEnabled = false, LockScreenFixed = false, AutoPromptEnabled = false,
-    AutoPromptFixed = false, LockBtnX = 0.15, LockBtnY = 0.4, PromptBtnX = 0.7,
-    PromptBtnY = 0.6, HeadDelay = 1.5, ESPAllPlayers = false, ShowFriendMarker = true,
-    ShowKillCounter = true, HealthBarHeight = 10.8, CameraDistance = 80,
-    CameraLocked = false, RaiseCamera = false, CameraRaiseOffset = 3.5,
-    SizeBoostEnabled = false, SizeBoost = 1.0,
-    DamageDetectEnabled = true, DamageThreatTime = 4,
-    BulletHoleRadius = 60, BulletHoleShooterDist = 800, SoundRadius = 200, SoundShooterDist = 500,
+    Enabled = false,
+    AimPart = "Neck",
+    FOV = 25,
+    FOV_Sticky = 45,
+    MaxDistance = 100,
+    FOVShape = "ROUND",
+    FOVWidth = 50,
+    FOVHeight = 50,
+    HideFOVs = false,
+    TracerEnabled = false,
+    TracerMaxDistance = 500,
+    Smoothness = 0.25,
+    Prediction = 0.08,
+    LeadAimEnabled = false,
+    LeadAimAmount = 1.05,
+    Locked = false,
+    IgnoreTeam = true,
+    IgnoreWalls = false,
+    ShowHealth = false,
+    CameraForce = false,
+    CameraOffsetRight = 2.5,
+    LockScreenEnabled = false,
+    LockScreenFixed = false,
+    AutoPromptEnabled = false,
+    AutoPromptFixed = false,
+    LockBtnX = 0.15,
+    LockBtnY = 0.4,
+    PromptBtnX = 0.7,
+    PromptBtnY = 0.6,
+    HeadDelay = 1.5,
+    ESPAllPlayers = false,
+    ShowFriendMarker = true,
+    ShowKillCounter = true,
+    HealthBarHeight = 10.8,
+    CameraDistance = 80,
+    CameraLocked = false,
+    RaiseCamera = false,
+    CameraRaiseOffset = 3.5,
+    SizeBoostEnabled = false,
+    SizeBoost = 1.0,
+    DamageDetectEnabled = true,
+    DamageThreatTime = 4,
+    BulletHoleRadius = 60,
+    BulletHoleShooterDist = 800,
+    SoundRadius = 200,
+    SoundShooterDist = 500,
     ThreatMaxDistance = 1500,
-    ArmedLockEnabled = false, ShowArmedLabel = true,
+    ArmedLockEnabled = false,
+    ShowArmedLabel = true,
     ManualReleaseTime = 0,
 }
 
 local function SaveConfig()
     pcall(function()
-        if writefile then writefile("RespectAimbot_Config.json", HttpService:JSONEncode(Config)) end
+        if writefile then
+            writefile("RespectAimbot_Config.json", HttpService:JSONEncode(Config))
+        end
     end)
     pcall(function()
-        for k, v in pairs(Config) do LocalPlayer:SetAttribute("Aimbot_" .. k, v) end
+        for k, v in pairs(Config) do
+            LocalPlayer:SetAttribute("Aimbot_" .. k, v)
+        end
     end)
 end
 
 local function LoadConfig()
     pcall(function()
         if isfile and readfile and isfile("RespectAimbot_Config.json") then
-            local ok, data = pcall(function() return HttpService:JSONDecode(readfile("RespectAimbot_Config.json")) end)
+            local ok, data = pcall(function()
+                return HttpService:JSONDecode(readfile("RespectAimbot_Config.json"))
+            end)
             if ok and type(data) == "table" then
-                for k, v in pairs(data) do if Config[k] ~= nil then Config[k] = v end end
+                for k, v in pairs(data) do
+                    if Config[k] ~= nil then
+                        Config[k] = v
+                    end
+                end
                 Config.HealthBarHeight = 10.8
                 return
             end
@@ -52,7 +97,9 @@ local function LoadConfig()
     pcall(function()
         for k in pairs(Config) do
             local v = LocalPlayer:GetAttribute("Aimbot_" .. k)
-            if v ~= nil then Config[k] = v end
+            if v ~= nil then
+                Config[k] = v
+            end
         end
     end)
     Config.HealthBarHeight = 10.8
@@ -92,8 +139,13 @@ local FRIEND_CACHE_TTL = 30
 
 local function IsRobloxFriend(tp)
     if not tp then return false end
-    if tick() - FriendCacheTime > FRIEND_CACHE_TTL then FriendCache = {} FriendCacheTime = tick() end
-    if FriendCache[tp.UserId] ~= nil then return FriendCache[tp.UserId] end
+    if tick() - FriendCacheTime > FRIEND_CACHE_TTL then
+        FriendCache = {}
+        FriendCacheTime = tick()
+    end
+    if FriendCache[tp.UserId] ~= nil then
+        return FriendCache[tp.UserId]
+    end
     local ok, f = pcall(function() return LocalPlayer:IsFriendsWith(tp.UserId) end)
     FriendCache[tp.UserId] = (ok and f) or false
     return FriendCache[tp.UserId]
@@ -108,7 +160,9 @@ local function NameLooksLikeWeapon(name)
     if not name or name == "" then return false end
     local lower = string.lower(name)
     for _, kw in ipairs(WEAPON_KEYWORDS) do
-        if string.find(lower, "%f[%a]" .. kw .. "%f[%A]") then return true end
+        if string.find(lower, "%f[%a]" .. kw .. "%f[%A]") then
+            return true
+        end
     end
     return false
 end
@@ -120,34 +174,37 @@ local function HasWeaponInHand(player)
     if not player or not player.Character then return false end
     local char = player.Character
 
-    local hasTool = false
     for _, child in ipairs(char:GetChildren()) do
         if child:IsA("Tool") and child.Enabled ~= false then
             local handle = child:FindFirstChild("Handle")
             if handle and handle:IsA("BasePart") then
                 if handle.Transparency < 0.95 and handle.LocalTransparencyModifier < 0.95 then
-                    hasTool = true break
+                    ArmedCache[player] = tick()
+                    return true
                 end
             else
-                hasTool = true break
+                ArmedCache[player] = tick()
+                return true
             end
         end
     end
-    if hasTool then ArmedCache[player] = tick() return true end
 
-    if char:GetAttribute("Armed") == true or char:GetAttribute("HasWeapon") == true
-       or player:GetAttribute("Armed") == true then
-        ArmedCache[player] = tick() return true
+    if char:GetAttribute("Armed") == true or char:GetAttribute("HasWeapon") == true or player:GetAttribute("Armed") == true then
+        ArmedCache[player] = tick()
+        return true
     end
 
     for _, child in ipairs(char:GetChildren()) do
         if (child:IsA("Model") or child:IsA("Folder")) and NameLooksLikeWeapon(child.Name) then
-            ArmedCache[player] = tick() return true
+            ArmedCache[player] = tick()
+            return true
         end
     end
 
     local last = ArmedCache[player]
-    if last and (tick() - last) <= ARMED_CACHE_TTL then return true end
+    if last and (tick() - last) <= ARMED_CACHE_TTL then
+        return true
+    end
     return false
 end
 
@@ -159,7 +216,9 @@ local function IsInSafeZone(player)
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum and hum:FindFirstChildOfClass("ForceField") then return true end
     for _, attr in ipairs(SAFE_ATTRS) do
-        if char:GetAttribute(attr) or player:GetAttribute(attr) then return true end
+        if char:GetAttribute(attr) or player:GetAttribute(attr) then
+            return true
+        end
     end
     local root = char:FindFirstChild("HumanoidRootPart")
     if root then
@@ -169,7 +228,9 @@ local function IsInSafeZone(player)
         local result = workspace:Raycast(root.Position, Vector3.new(0, -3, 0), rp)
         if result and result.Instance then
             local name = string.lower(result.Instance.Name)
-            if string.find(name, "safe") or string.find(name, "protect") then return true end
+            if string.find(name, "safe") or string.find(name, "protect") then
+                return true
+            end
         end
     end
     return false
@@ -269,7 +330,7 @@ ContentScroll.Position = UDim2.new(0, 0, 0, 30)
 ContentScroll.BackgroundTransparency = 1
 ContentScroll.BorderSizePixel = 0
 ContentScroll.ScrollBarThickness = 6
-ContentScroll.CanvasSize = UDim2.new(0, 0, 0, 1600)
+ContentScroll.CanvasSize = UDim2.new(0, 0, 0, 1680)
 
 local AimToggle = Instance.new("TextButton", ContentScroll)
 AimToggle.Size = UDim2.new(0, 200, 0, 35)
@@ -322,34 +383,69 @@ local function MakeBtn(text, y, color)
     return b
 end
 
-local FovShapeBtn = MakeBtn("FORMATO FOV: " .. (Config.FOVShape == "SQUARE" and "QUADRADO" or "REDONDO"), 255, Config.FOVShape == "SQUARE" and Color3.fromRGB(180, 90, 20) or Color3.fromRGB(50, 50, 50))
-local HideFovBtn = MakeBtn("ESCONDER FOVs: " .. (Config.HideFOVs and "ON" or "OFF"), 295, Config.HideFOVs and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-MakeLabel("FOV Largura (Lados):", 335, 115) local FovWidthBox = MakeBox(335, Config.FOVWidth)
-MakeLabel("FOV Altura (Cima/Baixo):", 375, 115) local FovHeightBox = MakeBox(375, Config.FOVHeight)
+local LeadAimBtn = MakeBtn("MIRA A FRENTE: " .. (Config.LeadAimEnabled and "ON" or "OFF"), 255, Config.LeadAimEnabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+local LeadRow = Instance.new("Frame", ContentScroll)
+LeadRow.Size = UDim2.new(0, 200, 0, 32)
+LeadRow.Position = UDim2.new(0.5, -100, 0, 290)
+LeadRow.BackgroundTransparency = 1
 
-local PartBtn = MakeBtn("PARTE: " .. Config.AimPart, 415)
-local TeamBtn = MakeBtn("IGNORAR AMIGOS/EQUIPE: " .. (Config.IgnoreTeam and "ON" or "OFF"), 455, Config.IgnoreTeam and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-local WallBtn = MakeBtn("NÃO ATRAVESSAR PAREDES: " .. (Config.IgnoreWalls and "ON" or "OFF"), 495, Config.IgnoreWalls and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-local HealthBtn = MakeBtn("MOSTRAR VIDA: " .. (Config.ShowHealth and "ON" or "OFF"), 535, Config.ShowHealth and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-local FriendListBtn = MakeBtn("LISTA DE AMIGOS/INIMIGOS", 575, Color3.fromRGB(150, 50, 200))
-local CameraBtn = MakeBtn("SAIR DA 1ª PESSOA: OFF", 615)
-local RaiseCamBtn = MakeBtn("LEVANTAR CÂMERA: OFF", 655, Color3.fromRGB(200, 50, 50))
-MakeLabel("Subir Câmera:", 695) local RaiseAmountBox = MakeBox(695, Config.CameraRaiseOffset)
-MakeLabel("Dist. Direita:", 735) local OffsetBox = MakeBox(735, Config.CameraOffsetRight)
-MakeLabel("Câmera ↑perto:", 775, 130) local CameraDistBox = MakeBox(775, Config.CameraDistance)
-local CameraLockBtn = MakeBtn("TRAVAR CÂMERA: OFF", 815, Color3.fromRGB(200, 50, 50))
-local ScreenLockMenuBtn = MakeBtn("CADEADO TELA: OFF", 855)
-local ScreenLockFixedBtn = MakeBtn("TRAVAR CADEADO TELA: OFF", 895)
-local AutoPromptMenuBtn = MakeBtn("AUTO PROMPT: OFF", 935)
-local AutoPromptFixedBtn = MakeBtn("TRAVAR AUTO PROMPT: OFF", 975)
-local ESPAllBtn = MakeBtn("ESP EM TODOS: OFF", 1015, Color3.fromRGB(200, 50, 50))
-local FriendMarkerBtn = MakeBtn("LETRA A AMIGO: ON", 1055, Color3.fromRGB(50, 200, 50))
-local KillCounterBtn = MakeBtn("CONTADOR MORTES: ON", 1095, Color3.fromRGB(50, 200, 50))
+local LeadMinusBtn = Instance.new("TextButton", LeadRow)
+LeadMinusBtn.Size = UDim2.new(0, 55, 1, 0)
+LeadMinusBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+LeadMinusBtn.Text = "-"
+LeadMinusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+LeadMinusBtn.Font = Enum.Font.SourceSansBold
+LeadMinusBtn.TextSize = 18
+Instance.new("UICorner", LeadMinusBtn).CornerRadius = UDim.new(0, 4)
 
-local SizeBoostBtn = MakeBtn("AUMENTAR TAMANHO: OFF", 1135, Color3.fromRGB(200, 50, 50))
+local LeadValueLabel = Instance.new("TextLabel", LeadRow)
+LeadValueLabel.Size = UDim2.new(0, 80, 1, 0)
+LeadValueLabel.Position = UDim2.new(0.5, -40, 0, 0)
+LeadValueLabel.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+LeadValueLabel.Text = string.format("%.2f", Config.LeadAimAmount)
+LeadValueLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+LeadValueLabel.Font = Enum.Font.SourceSansBold
+LeadValueLabel.TextSize = 14
+Instance.new("UICorner", LeadValueLabel).CornerRadius = UDim.new(0, 4)
+
+local LeadPlusBtn = Instance.new("TextButton", LeadRow)
+LeadPlusBtn.Size = UDim2.new(0, 55, 1, 0)
+LeadPlusBtn.Position = UDim2.new(1, -55, 0, 0)
+LeadPlusBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 50)
+LeadPlusBtn.Text = "×"
+LeadPlusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+LeadPlusBtn.Font = Enum.Font.SourceSansBold
+LeadPlusBtn.TextSize = 18
+Instance.new("UICorner", LeadPlusBtn).CornerRadius = UDim.new(0, 4)
+
+local FovShapeBtn = MakeBtn("FORMATO FOV: " .. (Config.FOVShape == "SQUARE" and "QUADRADO" or "REDONDO"), 330, Config.FOVShape == "SQUARE" and Color3.fromRGB(180, 90, 20) or Color3.fromRGB(50, 50, 50))
+local HideFovBtn = MakeBtn("ESCONDER FOVs: " .. (Config.HideFOVs and "ON" or "OFF"), 370, Config.HideFOVs and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+MakeLabel("FOV Largura (Lados):", 410, 115) local FovWidthBox = MakeBox(410, Config.FOVWidth)
+MakeLabel("FOV Altura (Cima/Baixo):", 450, 115) local FovHeightBox = MakeBox(450, Config.FOVHeight)
+
+local PartBtn = MakeBtn("PARTE: " .. Config.AimPart, 490)
+local TeamBtn = MakeBtn("IGNORAR AMIGOS/EQUIPE: " .. (Config.IgnoreTeam and "ON" or "OFF"), 530, Config.IgnoreTeam and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+local WallBtn = MakeBtn("NÃO ATRAVESSAR PAREDES: " .. (Config.IgnoreWalls and "ON" or "OFF"), 570, Config.IgnoreWalls and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+local HealthBtn = MakeBtn("MOSTRAR VIDA: " .. (Config.ShowHealth and "ON" or "OFF"), 610, Config.ShowHealth and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+local FriendListBtn = MakeBtn("LISTA DE AMIGOS/INIMIGOS", 650, Color3.fromRGB(150, 50, 200))
+local CameraBtn = MakeBtn("SAIR DA 1ª PESSOA: OFF", 690)
+local RaiseCamBtn = MakeBtn("LEVANTAR CÂMERA: OFF", 730, Color3.fromRGB(200, 50, 50))
+MakeLabel("Subir Câmera:", 770) local RaiseAmountBox = MakeBox(770, Config.CameraRaiseOffset)
+MakeLabel("Dist. Direita:", 810) local OffsetBox = MakeBox(810, Config.CameraOffsetRight)
+MakeLabel("Câmera ↑perto:", 850, 130) local CameraDistBox = MakeBox(850, Config.CameraDistance)
+local CameraLockBtn = MakeBtn("TRAVAR CÂMERA: OFF", 890, Color3.fromRGB(200, 50, 50))
+local ScreenLockMenuBtn = MakeBtn("CADEADO TELA: OFF", 930)
+local ScreenLockFixedBtn = MakeBtn("TRAVAR CADEADO TELA: OFF", 970)
+local AutoPromptMenuBtn = MakeBtn("AUTO PROMPT: OFF", 1010)
+local AutoPromptFixedBtn = MakeBtn("TRAVAR AUTO PROMPT: OFF", 1050)
+local ESPAllBtn = MakeBtn("ESP EM TODOS: OFF", 1090, Color3.fromRGB(200, 50, 50))
+local FriendMarkerBtn = MakeBtn("LETRA A AMIGO: ON", 1130, Color3.fromRGB(50, 200, 50))
+local KillCounterBtn = MakeBtn("CONTADOR MORTES: ON", 1170, Color3.fromRGB(50, 200, 50))
+
+local SizeBoostBtn = MakeBtn("AUMENTAR TAMANHO: OFF", 1210, Color3.fromRGB(200, 50, 50))
 local SizeRow = Instance.new("Frame", ContentScroll)
 SizeRow.Size = UDim2.new(0, 200, 0, 35)
-SizeRow.Position = UDim2.new(0.5, -100, 0, 1175)
+SizeRow.Position = UDim2.new(0.5, -100, 0, 1250)
 SizeRow.BackgroundTransparency = 1
 
 local SizeMinus = Instance.new("TextButton", SizeRow)
@@ -381,25 +477,24 @@ SizePlus.Font = Enum.Font.SourceSansBold
 SizePlus.TextSize = 12
 Instance.new("UICorner", SizePlus).CornerRadius = UDim.new(0, 4)
 
-local DamageDetectBtn = MakeBtn("DETECTAR TIRO TOMADO: ON", 1215, Color3.fromRGB(50, 200, 50))
-MakeLabel("Tempo Rastreio:", 1255, 130) local DamageTimeBox = MakeBox(1255, Config.DamageThreatTime)
-MakeLabel("Hole.Rad:", 1295, 60) local HoleRadBox = MakeBox(1295, Config.BulletHoleRadius)
-HoleRadBox.Position = UDim2.new(0, 80, 0, 1295)
-MakeLabel("Hole.Shooter:", 1295, 90) local HoleShooterBox = MakeBox(1295, Config.BulletHoleShooterDist)
-HoleShooterBox.Position = UDim2.new(0, 170, 0, 1295)
-MakeLabel("Snd.Rad:", 1335, 60) local SndRadBox = MakeBox(1335, Config.SoundRadius)
-SndRadBox.Position = UDim2.new(0, 80, 0, 1335)
-MakeLabel("Snd.Shooter:", 1335, 90) local SndShooterBox = MakeBox(1335, Config.SoundShooterDist)
-SndShooterBox.Position = UDim2.new(0, 170, 0, 1335)
+local DamageDetectBtn = MakeBtn("DETECTAR TIRO TOMADO: ON", 1290, Color3.fromRGB(50, 200, 50))
+MakeLabel("Tempo Rastreio:", 1330, 130) local DamageTimeBox = MakeBox(1330, Config.DamageThreatTime)
+MakeLabel("Hole.Rad:", 1370, 60) local HoleRadBox = MakeBox(1370, Config.BulletHoleRadius)
+HoleRadBox.Position = UDim2.new(0, 80, 0, 1370)
+MakeLabel("Hole.Shooter:", 1370, 90) local HoleShooterBox = MakeBox(1370, Config.BulletHoleShooterDist)
+HoleShooterBox.Position = UDim2.new(0, 170, 0, 1370)
+MakeLabel("Snd.Rad:", 1410, 60) local SndRadBox = MakeBox(1410, Config.SoundRadius)
+SndRadBox.Position = UDim2.new(0, 80, 0, 1410)
+MakeLabel("Snd.Shooter:", 1410, 90) local SndShooterBox = MakeBox(1410, Config.SoundShooterDist)
+SndShooterBox.Position = UDim2.new(0, 170, 0, 1410)
 
-local ArmedLockBtn = MakeBtn("TRAVAR SÓ ARMADOS: OFF", 1375, Color3.fromRGB(200, 50, 50))
-local ArmedLabelBtn = MakeBtn("MOSTRAR 'ARMADO': ON", 1415, Color3.fromRGB(50, 200, 50))
-MakeLabel("Tempo Retorno (s):", 1455, 130) local ReleaseTimeBox = MakeBox(1455, Config.ManualReleaseTime)
+local ArmedLockBtn = MakeBtn("TRAVAR SÓ ARMADOS: OFF", 1450, Color3.fromRGB(200, 50, 50))
+local ArmedLabelBtn = MakeBtn("MOSTRAR 'ARMADO': ON", 1490, Color3.fromRGB(50, 200, 50))
+MakeLabel("Tempo Retorno (s):", 1530, 130) local ReleaseTimeBox = MakeBox(1530, Config.ManualReleaseTime)
 
-local TracerBtn = MakeBtn("LINHAS NOS PÉS: " .. (Config.TracerEnabled and "ON" or "OFF"), 1495, Config.TracerEnabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
-MakeLabel("Dist. Linha:", 1535, 130) local TracerDistBox = MakeBox(1535, Config.TracerMaxDistance)
+local TracerBtn = MakeBtn("LINHAS NOS PÉS: " .. (Config.TracerEnabled and "ON" or "OFF"), 1570, Config.TracerEnabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50))
+MakeLabel("Dist. Linha:", 1610, 130) local TracerDistBox = MakeBox(1610, Config.TracerMaxDistance)
 
--- Botões flutuantes
 local ScreenLockBtn = Instance.new("TextButton", ScreenGui)
 ScreenLockBtn.Size = UDim2.new(0, 45, 0, 45)
 ScreenLockBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
@@ -439,7 +534,9 @@ TargetInfo.TextSize = 14
 TargetInfo.Text = "Procurando Alvo..."
 TargetInfo.ZIndex = 10
 
--- Tamanho
+-- ======================================================
+-- TAMANHO / CÂMERA / TRACERS / ESP
+-- ======================================================
 local OriginalHipHeight = nil
 local function ApplySizeBoost()
     local char = LocalPlayer.Character
@@ -475,7 +572,6 @@ local function ApplySizeBoost()
     pcall(function() if hum.HipHeight ~= expectedHip then hum.HipHeight = expectedHip end end)
 end
 
--- Câmera
 local cameraConns = {}
 local propConns = {}
 local lastWasInVehicle = false
@@ -546,8 +642,10 @@ local function startCameraForce()
     table.insert(propConns, LocalPlayer:GetPropertyChangedSignal("CameraMode"):Connect(forceThirdPerson))
     table.insert(propConns, LocalPlayer:GetPropertyChangedSignal("CameraMinZoomDistance"):Connect(forceThirdPerson))
     table.insert(propConns, LocalPlayer:GetPropertyChangedSignal("CameraMaxZoomDistance"):Connect(forceThirdPerson))
-    table.insert(propConns, Camera:GetPropertyChangedSignal("CameraType"):Connect(forceThirdPerson))
-    table.insert(propConns, Camera:GetPropertyChangedSignal("CameraSubject"):Connect(forceThirdPerson))
+    if Camera then
+        table.insert(propConns, Camera:GetPropertyChangedSignal("CameraType"):Connect(forceThirdPerson))
+        table.insert(propConns, Camera:GetPropertyChangedSignal("CameraSubject"):Connect(forceThirdPerson))
+    end
 end
 
 local function stopCameraForce()
@@ -561,8 +659,7 @@ local function stopCameraForce()
     if h then pcall(function() h.CameraOffset = Vector3.new(0, 0, 0) end) end
 end
 
--- Tracers
-local TracerFolder = Instance.new("Folder")
+local TracerFolder = workspace:FindFirstChild("FeetTracersFolder") or Instance.new("Folder")
 TracerFolder.Name = "FeetTracersFolder"
 TracerFolder.Parent = workspace
 local TracerLines = {}
@@ -653,7 +750,9 @@ local function UpdateFeetTracers()
     end
 end
 
--- Vida / Kill / ESP / Amigos
+-- ======================================================
+-- VIDA / KILL / ESP / AMIGOS
+-- ======================================================
 local HealthBars = {}
 local HealthVisibilityCache = {}
 local HEALTH_VIS_TTL = 0.08
@@ -911,73 +1010,113 @@ local function HookEnemyDeath(player)
 end
 
 local ESPHighlights = {}
-local EnemyPlusFrames = {}
+local EnemyHeadAtFrames = {}
+local HEAD_AT_OFFSET = Vector3.new(0, 2.35, 0)
+
+local function GetHeadAdornee(char)
+    if not char then return nil end
+    return char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+end
+
+local function StyleHeadAtLabel(lbl, isDead)
+    if not lbl then return end
+    if isDead then
+        lbl.TextColor3 = Color3.fromRGB(255, 115, 0)
+        lbl.TextTransparency = 0.35
+        lbl.TextStrokeTransparency = 0.45
+    else
+        lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.TextTransparency = 0.45
+        lbl.TextStrokeTransparency = 0.65
+    end
+end
 
 local function RemoveESP(player)
-    if ESPHighlights[player] then ESPHighlights[player]:Destroy() ESPHighlights[player] = nil end
-    if EnemyPlusFrames[player] then EnemyPlusFrames[player]:Destroy() EnemyPlusFrames[player] = nil end
+    if ESPHighlights[player] then
+        pcall(function() ESPHighlights[player]:Destroy() end)
+        ESPHighlights[player] = nil
+    end
+    if EnemyHeadAtFrames[player] then
+        pcall(function() EnemyHeadAtFrames[player]:Destroy() end)
+        EnemyHeadAtFrames[player] = nil
+    end
 end
 
 local function ApplyESP(player)
-    if not player or player == LocalPlayer then return end
+    if not player or not player.Parent or player == LocalPlayer then return end
     if IsRobloxFriend(player) then RemoveESP(player) return end
     local char = player.Character
-    if not char or not char:FindFirstChildOfClass("Humanoid") then RemoveESP(player) return end
-    if not ESPHighlights[player] or ESPHighlights[player].Adornee ~= char then
-        RemoveESP(player)
-        local hl = Instance.new("Highlight", ScreenGui)
-        hl.Name = "hl"
-        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-        hl.FillTransparency = 0.55
-        hl.OutlineTransparency = 0
-        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-        hl.Adornee = char
-        ESPHighlights[player] = hl
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not char or not hum then return end
+
+    local isDead = (hum.Health <= 0)
+
+    if not isDead then
+        if not ESPHighlights[player] or ESPHighlights[player].Adornee ~= char then
+            if ESPHighlights[player] then pcall(function() ESPHighlights[player]:Destroy() end) end
+            local hl = Instance.new("Highlight", ScreenGui)
+            hl.Name = "hl"
+            hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+            hl.FillTransparency = 0.55
+            hl.OutlineTransparency = 0
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Adornee = char
+            ESPHighlights[player] = hl
+        end
+    elseif ESPHighlights[player] then
+        pcall(function() ESPHighlights[player]:Destroy() end)
+        ESPHighlights[player] = nil
     end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
-    if torso and hum then
-        if not EnemyPlusFrames[player] or EnemyPlusFrames[player].Adornee ~= torso then
-            if EnemyPlusFrames[player] then EnemyPlusFrames[player]:Destroy() end
-            local bgui = Instance.new("BillboardGui", ScreenGui)
-            bgui.Name = "plus_" .. tostring(player.UserId)
-            bgui.Size = UDim2.new(0, 15, 0, 15)
-            bgui.StudsOffset = Vector3.new(0, -1, 0)
+
+    local headPart = GetHeadAdornee(char)
+    if headPart then
+        local bgui = EnemyHeadAtFrames[player]
+        if not bgui or not bgui.Parent then
+            if bgui then pcall(function() bgui:Destroy() end) end
+            bgui = Instance.new("BillboardGui", ScreenGui)
+            bgui.Name = "at_head_" .. tostring(player.UserId)
+            bgui.Size = UDim2.new(0, 16, 0, 16)
+            bgui.StudsOffset = HEAD_AT_OFFSET
             bgui.AlwaysOnTop = true
             bgui.MaxDistance = math.huge
             bgui.LightInfluence = 0
             bgui.ResetOnSpawn = false
+
             local lbl = Instance.new("TextLabel", bgui)
-            lbl.Name = "PlusLabel"
+            lbl.Name = "AtLabel"
             lbl.Size = UDim2.new(1, 0, 1, 0)
             lbl.BackgroundTransparency = 1
-            lbl.Text = "+"
+            lbl.Text = "@"
             lbl.Font = Enum.Font.SourceSansBold
             lbl.TextScaled = true
-            lbl.TextStrokeTransparency = 0
             lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-            bgui.Adornee = torso
-            bgui.Enabled = true
-            EnemyPlusFrames[player] = bgui
+
+            EnemyHeadAtFrames[player] = bgui
         end
-        local inSafe = IsInSafeZone(player)
-        local plusLbl = EnemyPlusFrames[player]:FindFirstChild("PlusLabel")
-        local hl = ESPHighlights[player]
-        if inSafe then
-            if hl then hl.FillColor = Color3.fromRGB(0, 255, 0) end
-            if plusLbl then plusLbl.TextColor3 = Color3.fromRGB(0, 255, 0) end
-        else
-            if hl then hl.FillColor = Color3.fromRGB(255, 30, 30) end
-            if plusLbl then plusLbl.TextColor3 = hum.Health > 0 and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(255, 165, 0) end
-        end
+
+        if bgui.Adornee ~= headPart then bgui.Adornee = headPart end
+        bgui.StudsOffset = HEAD_AT_OFFSET
+        StyleHeadAtLabel(bgui:FindFirstChild("AtLabel"), isDead)
+        bgui.Enabled = true
+    elseif EnemyHeadAtFrames[player] then
+        EnemyHeadAtFrames[player].Enabled = false
+    end
+
+    local hl = ESPHighlights[player]
+    if hl then
+        hl.FillColor = IsInSafeZone(player) and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 30, 30)
     end
 end
 
 local function ClearAllESP()
-    for _, hl in pairs(ESPHighlights) do if hl then hl:Destroy() end end
+    for _, hl in pairs(ESPHighlights) do
+        if hl then pcall(function() hl:Destroy() end) end
+    end
     ESPHighlights = {}
-    for _, plus in pairs(EnemyPlusFrames) do if plus then plus:Destroy() end end
-    EnemyPlusFrames = {}
+    for _, atGui in pairs(EnemyHeadAtFrames) do
+        if atGui then pcall(function() atGui:Destroy() end) end
+    end
+    EnemyHeadAtFrames = {}
 end
 
 local function RefreshAllESP()
@@ -1049,12 +1188,22 @@ end
 local function HookPlayer(player)
     if player == LocalPlayer then return end
     HookEnemyDeath(player)
-    player.CharacterAdded:Connect(function()
-        task.wait(0.15)
+    local function onChar(char)
+        local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
+        if hum then
+            hum.Died:Connect(function()
+                if Config.ESPAllPlayers and not IsRobloxFriend(player) then
+                    ApplyESP(player)
+                end
+            end)
+        end
+        task.wait(0.1)
         if Config.ESPAllPlayers then ApplyESP(player) end
         UpdateFriendMarkers()
         UpdateKillDisplay(player)
-    end)
+    end
+    if player.Character then task.spawn(onChar, player.Character) end
+    player.CharacterAdded:Connect(onChar)
     if Config.ESPAllPlayers then ApplyESP(player) end
     UpdateFriendMarkers()
     UpdateKillDisplay(player)
@@ -1063,13 +1212,19 @@ end
 for _, p in ipairs(Players:GetPlayers()) do HookPlayer(p) end
 Players.PlayerAdded:Connect(function(player)
     HookPlayer(player)
-    task.wait(0.5)
-    if Config.ESPAllPlayers then ApplyESP(player) end
-    UpdateFriendMarkers()
-    UpdateKillDisplay(player)
+    task.spawn(function()
+        local char = player.Character or player.CharacterAdded:Wait()
+        char:WaitForChild("Humanoid", 10)
+        task.wait(0.1)
+        if Config.ESPAllPlayers then ApplyESP(player) end
+        UpdateFriendMarkers()
+        UpdateKillDisplay(player)
+    end)
 end)
 
--- Lista de alvos
+-- ======================================================
+-- LISTA DE ALVOS / EQUIPE
+-- ======================================================
 local ListFrame = Instance.new("Frame", ScreenGui)
 ListFrame.Size = UDim2.new(0, 250, 0, 400)
 ListFrame.Position = UDim2.new(0.5, 130, 0.5, -200)
@@ -1168,7 +1323,7 @@ local function IsPlayerMyTeammate(tp)
 end
 
 -- ======================================================
--- ESTADO DE TARGETING
+-- TARGETING & DETECÇÃO
 -- ======================================================
 local DamageThreats = {}
 local CurrentTarget = nil
@@ -1205,7 +1360,7 @@ UserInputService.InputBegan:Connect(function(i, gp)
     end
 end)
 
-UserInputService.InputChanged:Connect(function(i, gp)
+UserInputService.InputChanged:Connect(function(i)
     if RobloxMenuOpen then return end
     if i.UserInputType == Enum.UserInputType.MouseMovement then
         if lastInputPosition and (lastInputPosition.Y - i.Position.Y) > 15 then
@@ -1245,16 +1400,6 @@ TargetHighlight.FillTransparency = 0.55
 TargetHighlight.OutlineColor = Color3.fromRGB(255, 255, 255)
 TargetHighlight.OutlineTransparency = 0
 TargetHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-
--- Visibilidade
-local function IsVisible(part)
-    Camera = workspace.CurrentCamera
-    if not part or not Camera then return false end
-    local char = part.Parent
-    if char and not char:IsA("Model") then char = char:FindFirstAncestorOfClass("Model") end
-    local ownerPlayer = char and Players:GetPlayerFromCharacter(char) or nil
-    return IsPointVisible(Camera.CFrame.Position, part.Position, char, ownerPlayer)
-end
 
 local function IsPlayerClearlyVisible(p)
     Camera = workspace.CurrentCamera
@@ -1367,14 +1512,14 @@ local function GetScreenDistanceToPlayer(p)
         local hh = math.max(10, tonumber(Config.FOVHeight) or 50)
         local inside = (dx <= hw and dy <= hh)
         local score = math.max(dx / hw, dy / hh) * 50
-        return inside and score or (math.huge), inside
+        return inside and score or math.huge, inside
     end
-    return Vector2.new(sp.X - c.X, sp.Y - c.Y).Magnitude, true
+    local r = math.max(5, tonumber(Config.FOV) or 25)
+    local dist = Vector2.new(sp.X - c.X, sp.Y - c.Y).Magnitude
+    return dist, (dist <= r)
 end
 
--- Armed Label
 local ArmedLabels = {}
-
 local function GetArmedLabel(player)
     local bgui = ArmedLabels[player]
     if bgui and bgui.Parent then return bgui end
@@ -1438,7 +1583,6 @@ local function UpdateLockRing(tp)
     TargetHighlight.Adornee = tp.Character
 end
 
--- Detecção de tiros
 local function GetEmitterPosition(sound)
     local node = sound
     local depth = 0
@@ -1563,7 +1707,8 @@ local function WatchBulletHoles(folder)
     folder.DescendantAdded:Connect(function(desc)
         task.wait(0.03)
         if desc:IsA("BasePart") then
-            TrackHole(desc) OnBulletHoleAdded(desc)
+            TrackHole(desc)
+            OnBulletHoleAdded(desc)
         elseif desc:IsA("Decal") or desc:IsA("Texture") then
             local p = desc.Parent
             if p and p:IsA("BasePart") then OnBulletHoleAdded(p) end
@@ -1614,13 +1759,13 @@ local function WatchSound(s)
 end
 
 task.spawn(function()
-    local desc = workspace:GetDescendants()
-    for i = 1, #desc do
-        pcall(WatchSound, desc[i])
-        if i % 250 == 0 then task.wait() end
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        if inst:IsA("Sound") then pcall(WatchSound, inst) end
     end
 end)
-workspace.DescendantAdded:Connect(function(d) pcall(WatchSound, d) end)
+workspace.DescendantAdded:Connect(function(d)
+    if d:IsA("Sound") then pcall(WatchSound, d) end
+end)
 
 local function HookDamageDetection(char)
     task.spawn(function()
@@ -1647,9 +1792,6 @@ end
 if LocalPlayer.Character then HookDamageDetection(LocalPlayer.Character) end
 LocalPlayer.CharacterAdded:Connect(HookDamageDetection)
 
--- ======================================================
--- TARGETING ✅ CORRIGIDO
--- ======================================================
 local function GetThreatTarget()
     if next(DamageThreats) then
         local bestP, bestTime = nil, -math.huge
@@ -1696,20 +1838,21 @@ local function GetNormalTarget()
         local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
         if insideSticky then return CurrentTarget, "sticky" end
     end
-    local best, bestD = nil, Config.FOV
+    local best, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and IsTargetValid(p) then
             local _, insideSticky = GetStickyCircleStatus(p)
-            local d, on = GetScreenDistanceToPlayer(p)
-            if insideSticky and on and d < bestD then bestD = d best = p end
+            local score, insideFov = GetScreenDistanceToPlayer(p)
+            if insideSticky and insideFov and score < bestScore then
+                bestScore = score
+                best = p
+            end
         end
     end
     return best, "fov"
 end
 
--- ✅ GetTarget corrigido: nunca retorna nil prematuro, limpa CurrentTarget inválido
 local function GetTarget()
-    -- 1) Se CurrentTarget existe, tenta mantê-lo (sticky)
     if CurrentTarget then
         local isValid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
         if isValid then
@@ -1718,12 +1861,10 @@ local function GetTarget()
                 return CurrentTarget, (Config.ArmedLockEnabled and "armed_sticky" or "sticky")
             end
         else
-            -- ✅ Limpa só quando realmente inválido
             CurrentTarget = nil
         end
     end
 
-    -- 2) ArmedLock: busca armado; se não achar, cai pro threat
     if Config.ArmedLockEnabled then
         local armedP, armedS = FindArmedTarget()
         if armedP then return armedP, armedS end
@@ -1732,7 +1873,6 @@ local function GetTarget()
         return nil, nil
     end
 
-    -- 3) Modo normal: FOV → threat
     local normalP, normalS = GetNormalTarget()
     if normalP then return normalP, normalS end
     local t, s = GetThreatTarget()
@@ -1741,11 +1881,14 @@ local function GetTarget()
 end
 
 -- ======================================================
--- UI UPDATE
+-- UI UPDATE & HANDLERS
 -- ======================================================
 function UpdateVisuals()
     AimToggle.BackgroundColor3 = Config.Enabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
     AimToggle.Text = Config.Enabled and "AIM: ON" or "AIM: OFF"
+    LeadAimBtn.BackgroundColor3 = Config.LeadAimEnabled and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
+    LeadAimBtn.Text = "MIRA A FRENTE: " .. (Config.LeadAimEnabled and "ON" or "OFF")
+    LeadValueLabel.Text = string.format("%.2f", Config.LeadAimAmount)
     FovShapeBtn.BackgroundColor3 = Config.FOVShape == "SQUARE" and Color3.fromRGB(180, 90, 20) or Color3.fromRGB(50, 50, 50)
     FovShapeBtn.Text = "FORMATO FOV: " .. (Config.FOVShape == "SQUARE" and "QUADRADO" or "REDONDO")
     HideFovBtn.BackgroundColor3 = Config.HideFOVs and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
@@ -1807,7 +1950,6 @@ function UpdateVisuals()
     TracerDistBox.Text = tostring(Config.TracerMaxDistance)
 end
 
--- Handlers
 local minimized = false
 MinimizeBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
@@ -1816,6 +1958,21 @@ MinimizeBtn.MouseButton1Click:Connect(function()
 end)
 
 AimToggle.MouseButton1Click:Connect(function() Config.Enabled = not Config.Enabled UpdateFovVisuals() UpdateVisuals() SaveConfig() end)
+LeadAimBtn.MouseButton1Click:Connect(function()
+    Config.LeadAimEnabled = not Config.LeadAimEnabled
+    UpdateVisuals()
+    SaveConfig()
+end)
+LeadMinusBtn.MouseButton1Click:Connect(function()
+    Config.LeadAimAmount = math.max(0, math.floor((Config.LeadAimAmount - 0.35) * 100 + 0.5) / 100)
+    UpdateVisuals()
+    SaveConfig()
+end)
+LeadPlusBtn.MouseButton1Click:Connect(function()
+    Config.LeadAimAmount = math.min(5.0, math.floor((Config.LeadAimAmount + 0.35) * 100 + 0.5) / 100)
+    UpdateVisuals()
+    SaveConfig()
+end)
 FovShapeBtn.MouseButton1Click:Connect(function()
     Config.FOVShape = (Config.FOVShape == "SQUARE") and "ROUND" or "SQUARE"
     UpdateFovVisuals() UpdateVisuals() SaveConfig()
@@ -1836,25 +1993,21 @@ FriendListBtn.MouseButton1Click:Connect(function()
     ListFrame.Visible = not ListFrame.Visible
     if ListFrame.Visible then UpdateTargetList() end
 end)
-
 CameraBtn.MouseButton1Click:Connect(function()
     Config.CameraForce = not Config.CameraForce
     if Config.CameraForce then startCameraForce() else stopCameraForce() end
     UpdateVisuals() SaveConfig()
 end)
-
 RaiseCamBtn.MouseButton1Click:Connect(function()
     Config.RaiseCamera = not Config.RaiseCamera
     if Config.CameraForce then forceThirdPerson() end
     UpdateVisuals() SaveConfig()
 end)
-
 CameraLockBtn.MouseButton1Click:Connect(function()
     Config.CameraLocked = not Config.CameraLocked
     if Config.CameraForce then forceThirdPerson() end
     UpdateVisuals() SaveConfig()
 end)
-
 ScreenLockMenuBtn.MouseButton1Click:Connect(function()
     Config.LockScreenEnabled = not Config.LockScreenEnabled
     ScreenLockBtn.Visible = Config.LockScreenEnabled
@@ -1865,7 +2018,6 @@ ScreenLockMenuBtn.MouseButton1Click:Connect(function()
     end
     UpdateVisuals() SaveConfig()
 end)
-
 ScreenLockFixedBtn.MouseButton1Click:Connect(function() Config.LockScreenFixed = not Config.LockScreenFixed UpdateVisuals() SaveConfig() end)
 AutoPromptMenuBtn.MouseButton1Click:Connect(function()
     Config.AutoPromptEnabled = not Config.AutoPromptEnabled
@@ -1878,10 +2030,14 @@ AutoPromptMenuBtn.MouseButton1Click:Connect(function()
     UpdateVisuals() SaveConfig()
 end)
 AutoPromptFixedBtn.MouseButton1Click:Connect(function() Config.AutoPromptFixed = not Config.AutoPromptFixed UpdateVisuals() SaveConfig() end)
-ESPAllBtn.MouseButton1Click:Connect(function() Config.ESPAllPlayers = not Config.ESPAllPlayers RefreshAllESP() UpdateVisuals() SaveConfig() end)
+ESPAllBtn.MouseButton1Click:Connect(function()
+    Config.ESPAllPlayers = not Config.ESPAllPlayers
+    RefreshAllESP()
+    UpdateVisuals()
+    SaveConfig()
+end)
 FriendMarkerBtn.MouseButton1Click:Connect(function() Config.ShowFriendMarker = not Config.ShowFriendMarker UpdateFriendMarkers() UpdateVisuals() SaveConfig() end)
 KillCounterBtn.MouseButton1Click:Connect(function() Config.ShowKillCounter = not Config.ShowKillCounter UpdateVisuals() SaveConfig() end)
-
 SizeBoostBtn.MouseButton1Click:Connect(function() Config.SizeBoostEnabled = not Config.SizeBoostEnabled ApplySizeBoost() UpdateVisuals() SaveConfig() end)
 SizeMinus.MouseButton1Click:Connect(function()
     if Config.SizeBoost > 1.0 then
@@ -1899,47 +2055,31 @@ SizePlus.MouseButton1Click:Connect(function()
         SaveConfig()
     end
 end)
-
 DamageDetectBtn.MouseButton1Click:Connect(function()
     Config.DamageDetectEnabled = not Config.DamageDetectEnabled
     if not Config.DamageDetectEnabled then DamageThreats = {} end
     UpdateVisuals() SaveConfig()
 end)
-
 ArmedLockBtn.MouseButton1Click:Connect(function()
     Config.ArmedLockEnabled = not Config.ArmedLockEnabled
     CurrentTarget = nil
     ArmedTurnCooldown = {}
     UpdateVisuals() SaveConfig()
 end)
-
 ArmedLabelBtn.MouseButton1Click:Connect(function()
     Config.ShowArmedLabel = not Config.ShowArmedLabel
     UpdateAllArmedLabels() UpdateVisuals() SaveConfig()
 end)
-
 ScreenLockBtn.MouseButton1Click:Connect(function()
     isScreenLocked = not isScreenLocked
-    if isScreenLocked then
-        ScreenLockBtn.Text = "🔒"
-        ScreenLockBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 50)
-    else
-        ScreenLockBtn.Text = "🔓"
-        ScreenLockBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-    end
+    ScreenLockBtn.Text = isScreenLocked and "🔒" or "🔓"
+    ScreenLockBtn.BackgroundColor3 = isScreenLocked and Color3.fromRGB(0, 150, 50) or Color3.fromRGB(40, 40, 40)
 end)
-
 AutoPromptBtn.MouseButton1Click:Connect(function()
     isAutoPromptActive = not isAutoPromptActive
-    if isAutoPromptActive then
-        AutoPromptBtn.Text = "⚡ ON"
-        AutoPromptBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 50)
-    else
-        AutoPromptBtn.Text = "⚡ OFF"
-        AutoPromptBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-    end
+    AutoPromptBtn.Text = isAutoPromptActive and "⚡ ON" or "⚡ OFF"
+    AutoPromptBtn.BackgroundColor3 = isAutoPromptActive and Color3.fromRGB(50, 200, 50) or Color3.fromRGB(200, 50, 50)
 end)
-
 PartBtn.MouseButton1Click:Connect(function()
     if Config.AimPart == "Head" then Config.AimPart = "Torso"
     elseif Config.AimPart == "Torso" then Config.AimPart = "Neck"
@@ -1999,7 +2139,6 @@ Players.PlayerRemoving:Connect(function(p)
     if ArmedLabels[p] then ArmedLabels[p]:Destroy() ArmedLabels[p] = nil end
     ArmedTurnCooldown[p] = nil
     ArmedCache[p] = nil
-    if AFrames[p] then AFrames[p]:Destroy() AFrames[p] = nil end
     if KillBGUIs[p] then KillBGUIs[p]:Destroy() KillBGUIs[p] = nil end
     if HealthBars[p] then
         if HealthBars[p].gui then HealthBars[p].gui:Destroy() end
@@ -2010,7 +2149,7 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 -- ======================================================
--- LOOP PRINCIPAL ✅ CORRIGIDO
+-- LOOP PRINCIPAL
 -- ======================================================
 RunService.RenderStepped:Connect(function()
     if RobloxMenuOpen then
@@ -2055,7 +2194,6 @@ RunService.RenderStepped:Connect(function()
         if now - t.startTime > ttl then DamageThreats[p] = nil end
     end
 
-    -- ✅ Limpa CurrentTarget se o alvo morreu/ficou inválido
     if CurrentTarget then
         local c = CurrentTarget.Character
         local h = c and c:FindFirstChildOfClass("Humanoid")
@@ -2079,12 +2217,6 @@ RunService.RenderStepped:Connect(function()
     FS.Color = targetPlayer and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
 
     if not targetPlayer or not targetPlayer.Character then
-        -- ✅ Não limpa CurrentTarget se ele ainda é válido
-        if CurrentTarget then
-            local c = CurrentTarget.Character
-            local h = c and c:FindFirstChildOfClass("Humanoid")
-            if not c or not h or h.Health <= 0 then CurrentTarget = nil end
-        end
         DestroyLockRing()
         TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF"
         TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
@@ -2144,12 +2276,28 @@ RunService.RenderStepped:Connect(function()
     end
 
     local vel = targetPart.AssemblyLinearVelocity or Vector3.zero
+    local rootPart = targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if rootPart then
+        local rootVel = rootPart.AssemblyLinearVelocity
+        local flatSpeed = Vector3.new(rootVel.X, 0, rootVel.Z).Magnitude
+        if flatSpeed > Vector3.new(vel.X, 0, vel.Z).Magnitude then
+            vel = Vector3.new(rootVel.X, vel.Y, rootVel.Z)
+        end
+    end
+
     local camPos = Camera.CFrame.Position
     local rDist = (targetPart.Position - camPos).Magnitude
     local pred = Config.Prediction
     if rDist < 30 then pred = Config.Prediction * 0.3
     elseif rDist < 70 then pred = Config.Prediction * 0.7 end
+
     local predictedPos = targetPart.Position + (vel * pred)
+    local flatVel = Vector3.new(vel.X, 0, vel.Z)
+    if Config.LeadAimEnabled and flatVel.Magnitude > 5.5 then
+        local leadFactor = Config.LeadAimAmount or 1.05
+        predictedPos = targetPart.Position + (flatVel * (0.14 * leadFactor)) + Vector3.new(0, vel.Y * pred, 0)
+    end
+
     if aimingNeck and isHeadshot then
         local h = targetPlayer.Character:FindFirstChild("Head")
         if h then
@@ -2201,13 +2349,13 @@ task.spawn(function()
                 for _, player in ipairs(Players:GetPlayers()) do
                     if player ~= LocalPlayer then
                         local char = player.Character
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
                         local isFriend = IsRobloxFriend(player)
-                        if char and char:FindFirstChildOfClass("Humanoid") then
+                        if char and hum then
                             if isFriend then
-                                if ESPHighlights[player] or EnemyPlusFrames[player] then RemoveESP(player) end
+                                RemoveESP(player)
                             else
-                                local hl = ESPHighlights[player]
-                                if not hl or hl.Adornee ~= char then ApplyESP(player) end
+                                ApplyESP(player)
                             end
                         end
                     end

@@ -1500,7 +1500,9 @@ end
 local function GetScreenDistanceToPlayer(p)
     Camera = workspace.CurrentCamera
     if not p or not p.Character or not Camera then return math.huge, false end
-    local part = p.Character:FindFirstChild(Config.AimPart) or p.Character:FindFirstChild("HumanoidRootPart")
+    local part = p.Character:FindFirstChild(Config.AimPart)
+        or p.Character:FindFirstChild("Head")
+        or p.Character:FindFirstChild("HumanoidRootPart")
     if not part then return math.huge, false end
     local sp, on = Camera:WorldToViewportPoint(part.Position)
     if not on then return math.huge, false end
@@ -1517,6 +1519,12 @@ local function GetScreenDistanceToPlayer(p)
     local r = math.max(5, tonumber(Config.FOV) or 25)
     local dist = Vector2.new(sp.X - c.X, sp.Y - c.Y).Magnitude
     return dist, (dist <= r)
+end
+
+local function IsPlayerWithinAimArea(p)
+    local _, insideFov = GetScreenDistanceToPlayer(p)
+    local _, insideSticky = GetStickyCircleStatus(p)
+    return insideFov or insideSticky
 end
 
 local ArmedLabels = {}
@@ -1796,7 +1804,7 @@ local function GetThreatTarget()
     if next(DamageThreats) then
         local bestP, bestTime = nil, -math.huge
         for p, t in pairs(DamageThreats) do
-            if IsThreatTargetValid(p) and t.startTime > bestTime then
+            if IsThreatTargetValid(p) and IsPlayerWithinAimArea(p) and t.startTime > bestTime then
                 bestTime = t.startTime
                 bestP = p
             end
@@ -1807,14 +1815,13 @@ local function GetThreatTarget()
 end
 
 local function FindArmedTarget()
-    if CurrentTarget and IsArmedTargetValid(CurrentTarget) then
-        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-        if insideSticky then return CurrentTarget, "armed_sticky" end
+    if CurrentTarget and IsArmedTargetValid(CurrentTarget) and IsPlayerWithinAimArea(CurrentTarget) then
+        return CurrentTarget, "armed_sticky"
     end
     Camera = workspace.CurrentCamera
     local bestArmed, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and IsArmedTargetValid(p) then
+        if p ~= LocalPlayer and IsArmedTargetValid(p) and IsPlayerWithinAimArea(p) then
             local part = p.Character:FindFirstChild(Config.AimPart)
                 or p.Character:FindFirstChild("Head")
                 or p.Character:FindFirstChild("HumanoidRootPart")
@@ -1834,17 +1841,19 @@ local function FindArmedTarget()
 end
 
 local function GetNormalTarget()
-    if CurrentTarget and IsTargetValid(CurrentTarget) then
-        local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-        if insideSticky then return CurrentTarget, "sticky" end
+    if CurrentTarget and IsTargetValid(CurrentTarget) and IsPlayerWithinAimArea(CurrentTarget) then
+        return CurrentTarget, "sticky"
     end
     local best, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and IsTargetValid(p) then
-            local _, insideSticky = GetStickyCircleStatus(p)
             local score, insideFov = GetScreenDistanceToPlayer(p)
-            if insideSticky and insideFov and score < bestScore then
+            local stickyDist, insideSticky = GetStickyCircleStatus(p)
+            if insideFov and score < bestScore then
                 bestScore = score
+                best = p
+            elseif not best and insideSticky and stickyDist < bestScore then
+                bestScore = stickyDist
                 best = p
             end
         end
@@ -1853,18 +1862,6 @@ local function GetNormalTarget()
 end
 
 local function GetTarget()
-    if CurrentTarget then
-        local isValid = Config.ArmedLockEnabled and IsArmedTargetValid(CurrentTarget) or IsTargetValid(CurrentTarget)
-        if isValid then
-            local _, insideSticky = GetStickyCircleStatus(CurrentTarget)
-            if insideSticky then
-                return CurrentTarget, (Config.ArmedLockEnabled and "armed_sticky" or "sticky")
-            end
-        else
-            CurrentTarget = nil
-        end
-    end
-
     if Config.ArmedLockEnabled then
         local armedP, armedS = FindArmedTarget()
         if armedP then return armedP, armedS end
@@ -2148,6 +2145,14 @@ Players.PlayerRemoving:Connect(function(p)
     if CurrentTarget == p then CurrentTarget = nil end
 end)
 
+local function ResetTargetState()
+    CurrentTarget = nil
+    DestroyLockRing()
+    FS.Color = Color3.fromRGB(255, 0, 0)
+    TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF"
+    TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
+end
+
 -- ======================================================
 -- LOOP PRINCIPAL
 -- ======================================================
@@ -2197,7 +2202,7 @@ RunService.RenderStepped:Connect(function()
     if CurrentTarget then
         local c = CurrentTarget.Character
         local h = c and c:FindFirstChildOfClass("Humanoid")
-        if not c or not h or h.Health <= 0 then
+        if not c or not h or h.Health <= 0 or not IsPlayerWithinAimArea(CurrentTarget) then
             CurrentTarget = nil
         end
     end
@@ -2209,17 +2214,14 @@ RunService.RenderStepped:Connect(function()
         FovCircle.Visible = showFov
         StickyCircle.Visible = showFov
     else
-        CurrentTarget = nil
         FovCircle.Visible = false
         StickyCircle.Visible = false
+        ResetTargetState()
+        return
     end
 
-    FS.Color = targetPlayer and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
-
     if not targetPlayer or not targetPlayer.Character then
-        DestroyLockRing()
-        TargetInfo.Text = Config.Enabled and "Procurando Inimigo..." or "Aimbot OFF"
-        TargetInfo.TextColor3 = Config.Enabled and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(150, 150, 150)
+        ResetTargetState()
         return
     end
 
@@ -2245,14 +2247,19 @@ RunService.RenderStepped:Connect(function()
     end
 
     if not targetPart then
-        DestroyLockRing()
-        TargetInfo.Text = "Procurando Inimigo..."
-        TargetInfo.TextColor3 = Color3.fromRGB(255, 0, 0)
+        ResetTargetState()
+        return
+    end
+
+    local _, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
+    if not onScreen then
+        ResetTargetState()
         return
     end
 
     local previousTarget = CurrentTarget
     CurrentTarget = targetPlayer
+    FS.Color = Color3.fromRGB(0, 255, 0)
     UpdateLockRing(targetPlayer)
     local d3 = math.floor(GetPlayerDistance3D(targetPlayer))
 
@@ -2293,7 +2300,7 @@ RunService.RenderStepped:Connect(function()
 
     local predictedPos = targetPart.Position + (vel * pred)
     local flatVel = Vector3.new(vel.X, 0, vel.Z)
-    if Config.LeadAimEnabled and flatVel.Magnitude > 5.5 then
+    if Config.LeadAimEnabled and flatVel.Magnitude > 4.0 then
         local leadFactor = Config.LeadAimAmount or 1.05
         predictedPos = targetPart.Position + (flatVel * (0.14 * leadFactor)) + Vector3.new(0, vel.Y * pred, 0)
     end
@@ -2306,9 +2313,10 @@ RunService.RenderStepped:Connect(function()
             if (camPos + cur * rDist).Y > top.Y then predictedPos = top end
         end
     end
+
     local aimDir = (predictedPos - camPos).Unit
     local targetCF = CFrame.new(camPos, camPos + aimDir)
-    local lerpAmount = math.clamp(Config.Smoothness, 0.05, 1)
+    local lerpAmount = math.clamp(Config.Smoothness, 0.08, 1)
     Camera.CFrame = Camera.CFrame:Lerp(targetCF, lerpAmount)
 end)
 

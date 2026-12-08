@@ -4,7 +4,7 @@ local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local lp = Players.LocalPlayer
 
-local parentGui = (gethui and gethui()) or lp:WaitForChild("PlayerGui", 5) or game:GetService("CoreGui")
+local parentGui = (gethui and gethui()) or lp:WaitForChild("PlayerGui", 10) or game:GetService("CoreGui")
 if parentGui:FindFirstChild("AimFixMiniGui") then
     parentGui.AimFixMiniGui:Destroy()
 end
@@ -215,36 +215,38 @@ UserInputService.InputChanged:Connect(function(i)
     end
 end)
 
--- ============ CORREÇÃO DO SEM ZOOM ============
+-- ================= FOV / CÂMERA =================
 local baseFov = 70
-local fovAlteradoPorMim = false
+do
+    local cam = workspace.CurrentCamera
+    if cam and cam.FieldOfView >= 65 and cam.FieldOfView <= 90 then
+        baseFov = cam.FieldOfView
+    end
+end
 
 RunService.RenderStepped:Connect(function()
     local cam = workspace.CurrentCamera
     if not cam then return end
 
     if Config.AimNoZoom then
-        -- Sempre força o FOV para o valor base, independente se o jogo aumentou ou diminuiu
-        if not fovAlteradoPorMim then
-            -- Atualiza o baseFov apenas com o valor "normal" (fora da mira)
-            -- Se o jogo mudar o FOV para zoom, ignoramos
-            if cam.FieldOfView >= 65 and cam.FieldOfView <= 90 then
-                baseFov = cam.FieldOfView
+        -- Atualiza baseFov apenas quando estiver em faixa normal (evita capturar zoom)
+        local fovAtual = cam.FieldOfView
+        if fovAtual >= 65 and fovAtual <= 90 then
+            -- Se o FOV normal foi alterado pelo jogo (arma, sprint), acompanha
+            if math.abs(fovAtual - baseFov) > 0.5 then
+                baseFov = fovAtual
             end
         end
 
-        if cam.FieldOfView ~= baseFov then
+        -- Força o FOV base (qualquer direção: aumento ou diminuição)
+        if math.abs(cam.FieldOfView - baseFov) > 0.1 then
             cam.FieldOfView = baseFov
-            fovAlteradoPorMim = true
-        else
-            fovAlteradoPorMim = false
         end
     else
-        -- Modo desligado: apenas atualiza o baseFov para o próximo uso
+        -- Modo desligado: rastreia o FOV normal
         if cam.FieldOfView >= 65 and cam.FieldOfView <= 90 then
             baseFov = cam.FieldOfView
         end
-        fovAlteradoPorMim = false
     end
 
     if Config.FixedCam then

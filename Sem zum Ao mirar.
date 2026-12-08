@@ -6,7 +6,7 @@ local lp = Players.LocalPlayer
 
 local parentGui = (gethui and gethui()) or lp:WaitForChild("PlayerGui", 5) or game:GetService("CoreGui")
 if parentGui:FindFirstChild("AimFixMiniGui") then
-	parentGui.AimFixMiniGui:Destroy()
+    parentGui.AimFixMiniGui:Destroy()
 end
 
 local origMinZoom = lp.CameraMinZoomDistance
@@ -15,42 +15,42 @@ local origMaxZoom = lp.CameraMaxZoomDistance
 local SAVE_FILE = "AimFixMiniGui_Save.json"
 
 local Config = {
-	AimNoZoom = false,
-	FixedCam = false,
-	CamDist = 6,
-	LockedPos = false,
-	Minimized = false,
-	PosXScale = 0.6,
-	PosXOffset = 0,
-	PosYScale = 0.25,
-	PosYOffset = 0,
+    AimNoZoom = false,
+    FixedCam = false,
+    CamDist = 6,
+    LockedPos = false,
+    Minimized = false,
+    PosXScale = 0.6,
+    PosXOffset = 0,
+    PosYScale = 0.25,
+    PosYOffset = 0,
 }
 
 local function canUseFiles()
-	return typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(writefile) == "function"
+    return typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(writefile) == "function"
 end
 
 local function saveConfig()
-	if not canUseFiles() then return end
-	pcall(function()
-		writefile(SAVE_FILE, HttpService:JSONEncode(Config))
-	end)
+    if not canUseFiles() then return end
+    pcall(function()
+        writefile(SAVE_FILE, HttpService:JSONEncode(Config))
+    end)
 end
 
 local function loadConfig()
-	if not canUseFiles() then return end
-	pcall(function()
-		if isfile(SAVE_FILE) then
-			local decoded = HttpService:JSONDecode(readfile(SAVE_FILE))
-			if type(decoded) == "table" then
-				for k, v in pairs(decoded) do
-					if Config[k] ~= nil then
-						Config[k] = v
-					end
-				end
-			end
-		end
-	end)
+    if not canUseFiles() then return end
+    pcall(function()
+        if isfile(SAVE_FILE) then
+            local decoded = HttpService:JSONDecode(readfile(SAVE_FILE))
+            if type(decoded) == "table" then
+                for k, v in pairs(decoded) do
+                    if Config[k] ~= nil then
+                        Config[k] = v
+                    end
+                end
+            end
+        end
+    end)
 end
 
 loadConfig()
@@ -144,94 +144,113 @@ distBox.Font = Enum.Font.SourceSansBold
 distBox.TextSize = 12
 
 lockBtn.MouseButton1Click:Connect(function()
-	Config.LockedPos = not Config.LockedPos
-	lockBtn.Text = Config.LockedPos and "🔒" or "🔓"
-	saveConfig()
+    Config.LockedPos = not Config.LockedPos
+    lockBtn.Text = Config.LockedPos and "🔒" or "🔓"
+    saveConfig()
 end)
 
 minBtn.MouseButton1Click:Connect(function()
-	Config.Minimized = not Config.Minimized
-	body.Visible = not Config.Minimized
-	minBtn.Text = Config.Minimized and "+" or "-"
-	frame.Size = Config.Minimized and UDim2.new(0, 165, 0, 24) or UDim2.new(0, 165, 0, 110)
-	saveConfig()
+    Config.Minimized = not Config.Minimized
+    body.Visible = not Config.Minimized
+    minBtn.Text = Config.Minimized and "+" or "-"
+    frame.Size = Config.Minimized and UDim2.new(0, 165, 0, 24) or UDim2.new(0, 165, 0, 110)
+    saveConfig()
 end)
 
 zoomBtn.MouseButton1Click:Connect(function()
-	Config.AimNoZoom = not Config.AimNoZoom
-	zoomBtn.Text = Config.AimNoZoom and "SEM ZOOM MIRAR: ON" or "SEM ZOOM MIRAR: OFF"
-	zoomBtn.BackgroundColor3 = Config.AimNoZoom and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
-	saveConfig()
+    Config.AimNoZoom = not Config.AimNoZoom
+    zoomBtn.Text = Config.AimNoZoom and "SEM ZOOM MIRAR: ON" or "SEM ZOOM MIRAR: OFF"
+    zoomBtn.BackgroundColor3 = Config.AimNoZoom and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
+    saveConfig()
 end)
 
 camBtn.MouseButton1Click:Connect(function()
-	Config.FixedCam = not Config.FixedCam
-	camBtn.Text = Config.FixedCam and "CÂM TRAVADA: ON" or "CÂM TRAVADA: OFF"
-	camBtn.BackgroundColor3 = Config.FixedCam and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
-	if not Config.FixedCam then
-		pcall(function()
-			lp.CameraMinZoomDistance = origMinZoom
-			lp.CameraMaxZoomDistance = origMaxZoom
-		end)
-	end
-	saveConfig()
+    Config.FixedCam = not Config.FixedCam
+    camBtn.Text = Config.FixedCam and "CÂM TRAVADA: ON" or "CÂM TRAVADA: OFF"
+    camBtn.BackgroundColor3 = Config.FixedCam and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
+    if not Config.FixedCam then
+        pcall(function()
+            lp.CameraMinZoomDistance = origMinZoom
+            lp.CameraMaxZoomDistance = origMaxZoom
+        end)
+    end
+    saveConfig()
 end)
 
 distBox.FocusLost:Connect(function()
-	local n = tonumber(distBox.Text)
-	if n and n >= 1 and n <= 50 then
-		Config.CamDist = n
-		saveConfig()
-	else
-		distBox.Text = tostring(Config.CamDist)
-	end
+    local n = tonumber(distBox.Text)
+    if n and n >= 1 and n <= 50 then
+        Config.CamDist = n
+        saveConfig()
+    else
+        distBox.Text = tostring(Config.CamDist)
+    end
 end)
 
 local dragging, dragStart, startPos
 top.InputBegan:Connect(function(i)
-	if Config.LockedPos then return end
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-		dragging = true
-		dragStart = i.Position
-		startPos = frame.Position
-	end
+    if Config.LockedPos then return end
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = i.Position
+        startPos = frame.Position
+    end
 end)
 
 top.InputEnded:Connect(function(i)
-	if (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) and dragging then
-		dragging = false
-		Config.PosXScale = frame.Position.X.Scale
-		Config.PosXOffset = frame.Position.X.Offset
-		Config.PosYScale = frame.Position.Y.Scale
-		Config.PosYOffset = frame.Position.Y.Offset
-		saveConfig()
-	end
+    if (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) and dragging then
+        dragging = false
+        Config.PosXScale = frame.Position.X.Scale
+        Config.PosXOffset = frame.Position.X.Offset
+        Config.PosYScale = frame.Position.Y.Scale
+        Config.PosYOffset = frame.Position.Y.Offset
+        saveConfig()
+    end
 end)
 
 UserInputService.InputChanged:Connect(function(i)
-	if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-		local d = i.Position - dragStart
-		frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-	end
+    if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+        local d = i.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
 end)
 
+-- ============ CORREÇÃO DO SEM ZOOM ============
 local baseFov = 70
+local fovAlteradoPorMim = false
+
 RunService.RenderStepped:Connect(function()
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-	if Config.AimNoZoom then
-		if cam.FieldOfView < baseFov then
-			cam.FieldOfView = baseFov
-		end
-	else
-		if cam.FieldOfView >= 65 and cam.FieldOfView <= 110 then
-			baseFov = cam.FieldOfView
-		end
-	end
-	if Config.FixedCam then
-		pcall(function()
-			lp.CameraMinZoomDistance = Config.CamDist
-			lp.CameraMaxZoomDistance = Config.CamDist
-		end)
-	end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+
+    if Config.AimNoZoom then
+        -- Sempre força o FOV para o valor base, independente se o jogo aumentou ou diminuiu
+        if not fovAlteradoPorMim then
+            -- Atualiza o baseFov apenas com o valor "normal" (fora da mira)
+            -- Se o jogo mudar o FOV para zoom, ignoramos
+            if cam.FieldOfView >= 65 and cam.FieldOfView <= 90 then
+                baseFov = cam.FieldOfView
+            end
+        end
+
+        if cam.FieldOfView ~= baseFov then
+            cam.FieldOfView = baseFov
+            fovAlteradoPorMim = true
+        else
+            fovAlteradoPorMim = false
+        end
+    else
+        -- Modo desligado: apenas atualiza o baseFov para o próximo uso
+        if cam.FieldOfView >= 65 and cam.FieldOfView <= 90 then
+            baseFov = cam.FieldOfView
+        end
+        fovAlteradoPorMim = false
+    end
+
+    if Config.FixedCam then
+        pcall(function()
+            lp.CameraMinZoomDistance = Config.CamDist
+            lp.CameraMaxZoomDistance = Config.CamDist
+        end)
+    end
 end)

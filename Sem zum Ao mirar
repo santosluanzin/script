@@ -1,16 +1,528 @@
--- ANTES:
-distBox:GetPropertyChangedSignal("Text"):Connect(function()
-	if n and n >= 1 and n <= 50 then
-		Config.CamDist = n  -- ❌ só salvava no JSON, não aplicava
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local lp = Players.LocalPlayer
+
+local parentGui = (gethui and gethui()) or game:GetService("CoreGui")
+if parentGui:FindFirstChild("AimFixMiniGui") then
+	parentGui.AimFixMiniGui:Destroy()
+end
+
+local origMinZoom = lp.CameraMinZoomDistance
+local origMaxZoom = lp.CameraMaxZoomDistance
+
+local SAVE_FILE = "AimFixMiniGui_Save.json"
+local DEFAULT_POS = UDim2.new(0.5, -82, 0.2, 0)
+
+local Config = {
+	AimNoZoom = false,
+	FixedCam = false,
+	CamDist = 6,
+	Minimized = false,
+	LockedPos = false,
+	PosX = 0,
+	PosY = 0,
+}
+
+local function canUseFiles()
+	return typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(writefile) == "function"
+end
+
+local function saveConfig()
+	if not canUseFiles() then return end
+	pcall(function()
+		writefile(SAVE_FILE, HttpService:JSONEncode(Config))
+	end)
+end
+
+local function loadConfig()
+	if not canUseFiles() then return end
+	pcall(function()
+		if isfile(SAVE_FILE) then
+			local decoded = HttpService:JSONDecode(readfile(SAVE_FILE))
+			if type(decoded) == "table" then
+				for k, v in pairs(decoded) do
+					if Config[k] ~= nil then
+						Config[k] = v
+					end
+				end
+			end
+		end
+	end)
+end
+
+loadConfig()
+
+if type(Config.CamDist) ~= "number" then Config.CamDist = 6 end
+if type(Config.PosX) ~= "number" then Config.PosX = 0 end
+if type(Config.PosY) ~= "number" then Config.PosY = 0 end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AimFixMiniGui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 9999
+gui.Parent = parentGui
+
+local frame = Instance.new("Frame", gui)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+frame.Active = true
+frame.BorderSizePixel = 0
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+if Config.LockedPos then
+	frame.Position = UDim2.fromOffset(Config.PosX, Config.PosY)
+else
+	frame.Position = DEFAULT_POS
+end
+
+local top = Instance.new("Frame", frame)
+top.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+top.Active = true
+top.BorderSizePixel = 0
+Instance.new("UICorner", top).CornerRadius = UDim.new(0, 8)
+
+local title = Instance.new("TextLabel", top)
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.SourceSansBold
+
+local lockBtn = Instance.new("TextButton", top)
+lockBtn.Size = UDim2.new(0, 20, 0, 18)
+lockBtn.Position = UDim2.new(1, -44, 0, 3)
+lockBtn.BackgroundColor3 = Config.LockedPos and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(60, 60, 72)
+lockBtn.Text = Config.LockedPos and "🔒" or "🔓"
+lockBtn.TextColor3 = Color3.new(1, 1, 1)
+lockBtn.TextSize = 11
+lockBtn.BorderSizePixel = 0
+Instance.new("UICorner", lockBtn).CornerRadius = UDim.new(0, 4)
+
+local minBtn = Instance.new("TextButton", top)
+minBtn.Size = UDim2.new(0, 20, 0, 18)
+minBtn.Position = UDim2.new(1, -22, 0, 3)
+minBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 72)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.new(1, 1, 1)
+minBtn.Font = Enum.Font.SourceSansBold
+minBtn.TextSize = 14
+minBtn.BorderSizePixel = 0
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 4)
+
+local body = Instance.new("Frame", frame)
+body.Size = UDim2.new(1, 0, 1, -24)
+body.Position = UDim2.new(0, 0, 0, 24)
+body.BackgroundTransparency = 1
+
+local zoomBtn = Instance.new("TextButton", body)
+zoomBtn.Size = UDim2.new(1, -12, 0, 24)
+zoomBtn.Position = UDim2.new(0, 6, 0, 4)
+zoomBtn.BackgroundColor3 = Config.AimNoZoom and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
+zoomBtn.Text = Config.AimNoZoom and "SEM ZOOM MIRAR: ON" or "SEM ZOOM MIRAR: OFF"
+zoomBtn.TextColor3 = Color3.new(1, 1, 1)
+zoomBtn.Font = Enum.Font.SourceSansBold
+zoomBtn.TextSize = 11
+zoomBtn.BorderSizePixel = 0
+Instance.new("UICorner", zoomBtn).CornerRadius = UDim.new(0, 4)
+
+local camBtn = Instance.new("TextButton", body)
+camBtn.Size = UDim2.new(1, -12, 0, 24)
+camBtn.Position = UDim2.new(0, 6, 0, 32)
+camBtn.BackgroundColor3 = Config.FixedCam and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
+camBtn.Text = Config.FixedCam and "CÂMERA TRAVADA: ON" or "CÂMERA TRAVADA: OFF"
+camBtn.TextColor3 = Color3.new(1, 1, 1)
+camBtn.Font = Enum.Font.SourceSansBold
+camBtn.TextSize = 11
+camBtn.BorderSizePixel = 0
+Instance.new("UICorner", camBtn).CornerRadius = UDim.new(0, 4)
+
+local distLbl = Instance.new("TextLabel", body)
+distLbl.Size = UDim2.new(0, 82, 0, 20)
+distLbl.Position = UDim2.new(0, 6, 0, 60)
+distLbl.BackgroundTransparency = 1
+distLbl.Text = "Distância:"
+distLbl.TextColor3 = Color3.new(1, 1, 1)
+distLbl.TextXAlignment = Enum.TextXAlignment.Left
+distLbl.Font = Enum.Font.SourceSansBold
+distLbl.TextSize = 12
+
+local distBox = Instance.new("TextBox", body)
+distBox.Size = UDim2.new(0, 62, 0, 20)
+distBox.Position = UDim2.new(1, -68, 0, 60)
+distBox.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+distBox.Text = tostring(Config.CamDist)
+distBox.TextColor3 = Color3.new(1, 1, 1)
+distBox.Font = Enum.Font.SourceSansBold
+distBox.TextSize = 12
+distBox.BorderSizePixel = 0
+distBox.ClearTextOnFocus = false
+Instance.new("UICorner", distBox).CornerRadius = UDim.new(0, 4)
+
+-- ============ FOV BASE ============
+local BASE_FOV = nil
+do
+	local cam = workspace.CurrentCamera
+	if cam then
+		if cam.FieldOfView >= 65 and cam.FieldOfView <= 75 then
+			BASE_FOV = cam.FieldOfView
+		else
+			BASE_FOV = 70
+		end
+	end
+end
+
+-- ============ HELPERS ============
+local function getViewport()
+	local cam = workspace.CurrentCamera
+	return cam and cam.ViewportSize or Vector2.new(1920, 1080)
+end
+
+local function clampPosition(saveIfLocked)
+	local vp = getViewport()
+	local w = frame.AbsoluteSize.X
+	local h = frame.AbsoluteSize.Y
+	local px = frame.AbsolutePosition.X
+	local py = frame.AbsolutePosition.Y
+
+	px = math.clamp(px, 0, math.max(0, vp.X - w))
+	py = math.clamp(py, 0, math.max(0, vp.Y - h))
+
+	frame.Position = UDim2.fromOffset(px, py)
+
+	if saveIfLocked and Config.LockedPos then
+		Config.PosX = px
+		Config.PosY = py
+		saveConfig()
+	end
+end
+
+local function setSizeKeepCenter(newW, newH)
+	local vp = getViewport()
+	local oldW = frame.AbsoluteSize.X
+	local oldH = frame.AbsoluteSize.Y
+	local oldX = frame.AbsolutePosition.X
+	local oldY = frame.AbsolutePosition.Y
+
+	local centerX = oldX + oldW / 2
+	local centerY = oldY + oldH / 2
+
+	local newX = centerX - newW / 2
+	local newY = centerY - newH / 2
+
+	newX = math.clamp(newX, 0, math.max(0, vp.X - newW))
+	newY = math.clamp(newY, 0, math.max(0, vp.Y - newH))
+
+	frame.Size = UDim2.fromOffset(newW, newH)
+	frame.Position = UDim2.fromOffset(newX, newY)
+
+	if Config.LockedPos then
+		Config.PosX = newX
+		Config.PosY = newY
+	end
+end
+
+-- ============ UI MINIMIZADO (QUADRADO) ============
+local function updateMinimizedUI()
+	if Config.Minimized then
+		setSizeKeepCenter(32, 32)
+		top.Size = UDim2.new(1, 0, 1, 0)
+		title.Size = UDim2.new(1, 0, 1, 0)
+		title.Position = UDim2.new(0, 0, 0, 0)
+		title.TextXAlignment = Enum.TextXAlignment.Center
+		title.TextSize = 16
+		title.Text = "≡"
+		lockBtn.Visible = false
+		minBtn.Visible = false
+		body.Visible = false
+	else
+		setSizeKeepCenter(165, 110)
+		top.Size = UDim2.new(1, 0, 0, 24)
+		title.Size = UDim2.new(1, -50, 1, 0)
+		title.Position = UDim2.new(0, 8, 0, 0)
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.TextSize = 12
+		title.Text = "Câmera / Aim Fix"
+		lockBtn.Visible = true
+		minBtn.Visible = true
+		body.Visible = true
+	end
+end
+
+frame.Size = Config.Minimized and UDim2.new(0, 32, 0, 32) or UDim2.new(0, 165, 0, 110)
+
+if Config.Minimized then
+	top.Size = UDim2.new(1, 0, 1, 0)
+	title.Size = UDim2.new(1, 0, 1, 0)
+	title.Position = UDim2.new(0, 0, 0, 0)
+	title.TextXAlignment = Enum.TextXAlignment.Center
+	title.TextSize = 16
+	title.Text = "≡"
+	lockBtn.Visible = false
+	minBtn.Visible = false
+	body.Visible = false
+else
+	top.Size = UDim2.new(1, 0, 0, 24)
+	title.Size = UDim2.new(1, -50, 1, 0)
+	title.Position = UDim2.new(0, 8, 0, 0)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextSize = 12
+	title.Text = "Câmera / Aim Fix"
+	lockBtn.Visible = true
+	minBtn.Visible = true
+	body.Visible = true
+end
+
+task.defer(function()
+	task.wait()
+	clampPosition(false)
+end)
+
+-- ============ DRAG + CLICK ============
+local dragActive = false
+local dragInput = nil
+local dragStart = nil
+local startPos = nil
+local wasDragged = false
+local clickPending = false
+local clickStartPos = nil
+local suppressRestoreUntil = 0
+
+local function updateDrag(input)
+	if not dragActive then return end
+	if Config.LockedPos then return end
+
+	local delta = input.Position - dragStart
+	if delta.Magnitude > 5 then wasDragged = true end
+	if not wasDragged then return end
+
+	local vp = getViewport()
+	local newX = startPos.X + delta.X
+	local newY = startPos.Y + delta.Y
+
+	newX = math.clamp(newX, 0, math.max(0, vp.X - frame.AbsoluteSize.X))
+	newY = math.clamp(newY, 0, math.max(0, vp.Y - frame.AbsoluteSize.Y))
+
+	frame.Position = UDim2.fromOffset(newX, newY)
+end
+
+top.InputBegan:Connect(function(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1
+		and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+
+	clickPending = true
+	clickStartPos = input.Position
+	wasDragged = false
+
+	if Config.LockedPos then return end
+
+	dragActive = true
+	dragInput = input
+	dragStart = input.Position
+	startPos = Vector2.new(frame.AbsolutePosition.X, frame.AbsolutePosition.Y)
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if not dragActive then return end
+	if input == dragInput
+		or input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch then
+		updateDrag(input)
 	end
 end)
 
--- AGORA:
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1
+		and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+
+	if clickPending then
+		clickPending = false
+		local moved = clickStartPos and (input.Position - clickStartPos).Magnitude > 5
+		local isClick = not moved and not wasDragged
+		if isClick and Config.Minimized and tick() >= suppressRestoreUntil then
+			Config.Minimized = false
+			updateMinimizedUI()
+			task.defer(function() clampPosition(true) end)
+			saveConfig()
+		end
+	end
+
+	if dragActive and input == dragInput then
+		dragActive = false
+		dragInput = nil
+	end
+	wasDragged = false
+	clickStartPos = nil
+end)
+
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		clampPosition(true)
+	end)
+end
+
+-- ============ APLICAÇÃO DE DISTÂNCIA ============
+local distApplying = false
+
+local function applyCamDist()
+	if not Config.CamDist or Config.CamDist < 1 then return end
+	distApplying = true
+	pcall(function()
+		lp.CameraMinZoomDistance = Config.CamDist
+		lp.CameraMaxZoomDistance = Config.CamDist
+	end)
+	distApplying = false
+end
+
+local function restoreCamDist()
+	distApplying = true
+	pcall(function()
+		lp.CameraMinZoomDistance = origMinZoom
+		lp.CameraMaxZoomDistance = origMaxZoom
+	end)
+	distApplying = false
+end
+
+-- Mantém a distância quando travada (o jogo pode tentar resetar)
+lp:GetPropertyChangedSignal("CameraMinZoomDistance"):Connect(function()
+	if distApplying then return end
+	if not Config.FixedCam then return end
+	if math.abs(lp.CameraMinZoomDistance - Config.CamDist) > 0.01 then
+		applyCamDist()
+	end
+end)
+
+lp:GetPropertyChangedSignal("CameraMaxZoomDistance"):Connect(function()
+	if distApplying then return end
+	if not Config.FixedCam then return end
+	if math.abs(lp.CameraMaxZoomDistance - Config.CamDist) > 0.01 then
+		applyCamDist()
+	end
+end)
+
+-- ============ BOTÕES ============
+lockBtn.MouseButton1Click:Connect(function()
+	Config.LockedPos = not Config.LockedPos
+	lockBtn.Text = Config.LockedPos and "🔒" or "🔓"
+	lockBtn.BackgroundColor3 = Config.LockedPos and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(60, 60, 72)
+
+	if Config.LockedPos then
+		Config.PosX = frame.AbsolutePosition.X
+		Config.PosY = frame.AbsolutePosition.Y
+	else
+		Config.PosX = 0
+		Config.PosY = 0
+	end
+	saveConfig()
+end)
+
+minBtn.MouseButton1Click:Connect(function()
+	if Config.Minimized then return end
+	suppressRestoreUntil = tick() + 0.25
+	Config.Minimized = true
+	updateMinimizedUI()
+	task.defer(function() clampPosition(true) end)
+	saveConfig()
+end)
+
+zoomBtn.MouseButton1Click:Connect(function()
+	Config.AimNoZoom = not Config.AimNoZoom
+	zoomBtn.Text = Config.AimNoZoom and "SEM ZOOM MIRAR: ON" or "SEM ZOOM MIRAR: OFF"
+	zoomBtn.BackgroundColor3 = Config.AimNoZoom and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
+	saveConfig()
+end)
+
+camBtn.MouseButton1Click:Connect(function()
+	Config.FixedCam = not Config.FixedCam
+	camBtn.Text = Config.FixedCam and "CÂMERA TRAVADA: ON" or "CÂMERA TRAVADA: OFF"
+	camBtn.BackgroundColor3 = Config.FixedCam and Color3.fromRGB(45, 185, 95) or Color3.fromRGB(190, 55, 55)
+
+	if Config.FixedCam then
+		-- ⭐ Ao ATIVAR: força 3ª pessoa e aplica a distância
+		pcall(function()
+			if lp.CameraMode ~= Enum.CameraMode.Classic then
+				lp.CameraMode = Enum.CameraMode.Classic
+			end
+		end)
+		applyCamDist()
+	else
+		-- Ao DESATIVAR: restaura os limites originais
+		restoreCamDist()
+	end
+	saveConfig()
+end)
+
+-- ⭐ BUG FIX: TextChanged agora aplica a distância na hora (se travado)
 distBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local n = tonumber(distBox.Text)
 	if n and n >= 1 and n <= 50 then
 		Config.CamDist = n
 		if Config.FixedCam then
-			applyCamDist()  -- ✅ aplica na hora!
+			applyCamDist()
 		end
+	end
+end)
+
+distBox.FocusLost:Connect(function()
+	local n = tonumber(distBox.Text)
+	if n and n >= 1 and n <= 50 then
+		Config.CamDist = n
+		if Config.FixedCam then
+			applyCamDist()
+		end
+		saveConfig()
+	else
+		distBox.Text = tostring(Config.CamDist)
+	end
+end)
+
+-- ============ FOV (event-based) ============
+local fovApplying = false
+
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("FieldOfView"):Connect(function()
+		if fovApplying then return end
+		if not Config.AimNoZoom or not BASE_FOV then return end
+		if math.abs(workspace.CurrentCamera.FieldOfView - BASE_FOV) > 0.05 then
+			fovApplying = true
+			workspace.CurrentCamera.FieldOfView = BASE_FOV
+			fovApplying = false
+		end
+	end)
+end
+
+-- ============ APLICAÇÃO INICIAL ============
+if Config.FixedCam then
+	pcall(function()
+		if lp.CameraMode ~= Enum.CameraMode.Classic then
+			lp.CameraMode = Enum.CameraMode.Classic
+		end
+	end)
+	applyCamDist()
+end
+
+-- Reaplica após respawn (min/max zoom resetam)
+local function hookCharacter(char)
+	char.ChildAdded:Connect(function(child)
+		if child:IsA("Humanoid") then
+			task.wait(0.5)
+			if Config.FixedCam then
+				applyCamDist()
+			end
+		end
+	end)
+end
+
+if lp.Character then
+	hookCharacter(lp.Character)
+end
+lp.CharacterAdded:Connect(function(char)
+	hookCharacter(char)
+	task.wait(1)
+	if Config.FixedCam then
+		applyCamDist()
 	end
 end)

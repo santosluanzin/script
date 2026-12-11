@@ -88,7 +88,10 @@ end
 local menu = Instance.new("ScrollingFrame")
 menu.Name = "Menu"
 menu.Size = UDim2.fromOffset(200, 420)
-menu.Position = UDim2.fromScale(0.05, 0.10)
+menu.Position = UDim2.fromOffset(
+	savedData.menuPosX or math.floor(workspace.CurrentCamera.ViewportSize.X * 0.05),
+	savedData.menuPosY or math.floor(workspace.CurrentCamera.ViewportSize.Y * 0.10)
+)
 menu.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
 menu.BorderSizePixel = 0
 menu.ZIndex = 5
@@ -333,6 +336,8 @@ saveAll = function()
 		wheeliePosXOff = wheelieBtn.Position.X.Offset,
 		wheeliePosYScale = wheelieBtn.Position.Y.Scale,
 		wheeliePosYOff = wheelieBtn.Position.Y.Offset,
+		menuPosX = menu.Position.X.Offset,
+		menuPosY = menu.Position.Y.Offset,
 	}
 	pcall(function()
 		if writefile then
@@ -571,7 +576,32 @@ wheelieBtn.InputEnded:Connect(function(input)
 	end
 end)
 
+-- ======== ARRASTAR MENU (pela barra superior) ========
+local menuDragging = false
+local menuDragStart = nil
+local menuStartPos = nil
+local menuWasDragged = false
+
+minimizeBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+	   or input.UserInputType == Enum.UserInputType.Touch then
+		menuDragging = true
+		menuWasDragged = false
+		menuDragStart = input.Position
+		menuStartPos = menu.Position
+	end
+end)
+
+minimizeBtn.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+	   or input.UserInputType == Enum.UserInputType.Touch then
+		menuDragging = false
+		if menuWasDragged then saveAll() end
+	end
+end)
+
 UserInputService.InputChanged:Connect(function(input)
+	-- Drag dos componentes do HUD
 	if draggingAccel then
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local delta = input.Position - dragStartAccel
@@ -593,12 +623,29 @@ UserInputService.InputChanged:Connect(function(input)
 		end
 	end
 	if wheelieDragging then
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local delta = input.Position - wheelieDragStart
 			wheelieBtn.Position = UDim2.new(
 				wheelieStartPos.X.Scale, wheelieStartPos.X.Offset + delta.X,
 				wheelieStartPos.Y.Scale, wheelieStartPos.Y.Offset + delta.Y
 			)
+		end
+	end
+
+	-- Drag do Menu
+	if menuDragging then
+		if input.UserInputType == Enum.UserInputType.MouseMovement
+		   or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - menuDragStart
+			if math.abs(delta.X) > 3 or math.abs(delta.Y) > 3 then
+				menuWasDragged = true
+			end
+			if menuWasDragged then
+				menu.Position = UDim2.new(
+					menuStartPos.X.Scale, menuStartPos.X.Offset + delta.X,
+					menuStartPos.Y.Scale, menuStartPos.Y.Offset + delta.Y
+				)
+			end
 		end
 	end
 end)
@@ -772,6 +819,7 @@ end)
 -- ======== MINIMIZAR ========
 local isMinimized = false
 minimizeBtn.MouseButton1Click:Connect(function()
+	if menuWasDragged then return end
 	isMinimized = not isMinimized
 	if isMinimized then
 		menu.Size = UDim2.fromOffset(50, 50)

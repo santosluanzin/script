@@ -1,10 +1,11 @@
--- SCRIPT INDEPENDENTE COM SALVAMENTO, SCROLL, MUITAS CORES E 7 FORMATOS
+-- SCRIPT INDEPENDENTE COM SALVAMENTO, SCROLL, MUITAS CORES, 7 FORMATOS E ARCO-ÍRIS
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local HUI = LocalPlayer:WaitForChild("PlayerGui")
 local HttpService = game:GetService("HttpService")
+local UIS = game:GetService("UserInputService")
 
-local FILE_NAME = "AlgemasConfig_V3.json"
+local FILE_NAME = "AlgemasConfig_V4.json"
 
 local savedData = {
     menuMin = false,
@@ -16,8 +17,9 @@ local savedData = {
     deitLig = false,
     deitTrav = true,
     tracerLig = false,
-    tracerColorRGB = {0, 150, 255}, 
+    tracerColorRGB = {0, 150, 255},
     tracerShapeId = "",
+    rainbowAtivo = false,
     posMenu = {0.5, -100, 0.5, -150},
     posRosa = {0.5, -75, 0.7, 0},
     posAuto = {0.5, -22, 0.7, 0},
@@ -47,24 +49,19 @@ local currentTexture = savedData.tracerShapeId
 
 local function aplicarCorTracer(objeto)
     if not savedData.tracerLig then return end
-    
     if objeto:IsA("Trail") or objeto:IsA("Beam") then
         pcall(function()
             objeto.Color = ColorSequence.new(currentTracerColor)
             objeto.LightEmission = 1
-            if objeto.Texture ~= currentTexture then
-                objeto.Texture = currentTexture
-            end
+            if objeto.Texture ~= currentTexture then objeto.Texture = currentTexture end
         end)
     end
-    
     if objeto:IsA("Smoke") or objeto:IsA("ParticleEmitter") then
         local nome = string.lower(objeto.Name)
         if nome:find("smoke") or nome:find("spark") or nome:find("fx") or nome:find("tiro") or nome:find("rastro") then
             pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
         end
     end
-    
     if objeto:IsA("BasePart") then
         local nome = string.lower(objeto.Name)
         if nome:find("tracer") or nome:find("bullet") or nome:find("tiro") or nome:find("rastro") or nome:find("shot") then
@@ -104,7 +101,7 @@ Gui.Parent = HUI
 
 local Painel = Instance.new("Frame")
 Painel.Name = "PainelAtalhos"
-Painel.Size = UDim2.new(0, 200, 0, 350) 
+Painel.Size = UDim2.new(0, 200, 0, 350)
 Painel.Position = UDim2.new(savedData.posMenu[1], savedData.posMenu[2], savedData.posMenu[3], savedData.posMenu[4])
 Painel.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 Painel.BorderSizePixel = 0
@@ -145,7 +142,6 @@ MinimizeBtn.ZIndex = 6
 MinimizeBtn.Parent = Painel
 Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 6)
 
--- ÁREA ROLÁVEL
 local Scroll = Instance.new("ScrollingFrame")
 Scroll.Size = UDim2.new(1, 0, 1, -24)
 Scroll.Position = UDim2.new(0, 0, 0, 24)
@@ -153,7 +149,7 @@ Scroll.BackgroundTransparency = 1
 Scroll.BorderSizePixel = 0
 Scroll.ScrollBarThickness = 4
 Scroll.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 150)
-Scroll.CanvasSize = UDim2.new(0, 0, 0, 800) -- Aumentado para caber mais itens
+Scroll.CanvasSize = UDim2.new(0, 0, 0, 900)
 Scroll.Parent = Painel
 
 local UIList = Instance.new("UIListLayout", Scroll)
@@ -188,74 +184,68 @@ local function criarTitulo(texto, ordem)
     lbl.Parent = Scroll
 end
 
--- SEÇÃO ALGEMAS
+-- SEÇÕES
 criarTitulo("ALGEMAS", 1)
 local btnToggle = criarBotao("ALGEMA: OFF ❌", Color3.fromRGB(200, 50, 50), 2, function() end)
 local btnTrava = criarBotao("TRAVAR ALGEMA: OFF 🔓", Color3.fromRGB(70, 70, 70), 3, function() end)
 
--- SEÇÃO AUTO ALGEMAR
 criarTitulo("AUTO ALGEMAR", 4)
 local btnToggleAuto = criarBotao("ATALHO AUTO: OFF ❌", Color3.fromRGB(200, 50, 50), 5, function() end)
 local btnTravaAuto = criarBotao("TRAVAR AUTO: OFF 🔓", Color3.fromRGB(70, 70, 70), 6, function() end)
 
--- SEÇÃO DEITAR
 criarTitulo("DEITAR", 7)
 local btnDeitarToggle = criarBotao("DEITAR: OFF ❌", Color3.fromRGB(200, 50, 50), 8, function() end)
 local btnDeitarTrava = criarBotao("TRAVAR DEITAR: OFF 🔓", Color3.fromRGB(70, 70, 70), 9, function() end)
 
--- ================== MUITAS CORES DO TRACER ==================
-criarTitulo("COR DO TRAÇANTE (VÁRIAS OPÇÕES)", 10)
+-- ================== CORES EXPANDIDAS ==================
+criarTitulo("COR DO TRAÇANTE (35 CORES)", 10)
 
 local cores = {
-    -- Cores básicas
     {Cor = Color3.fromRGB(0, 150, 255), RGB = {0, 150, 255}},
     {Cor = Color3.fromRGB(255, 50, 50), RGB = {255, 50, 50}},
     {Cor = Color3.fromRGB(0, 255, 100), RGB = {0, 255, 100}},
     {Cor = Color3.fromRGB(255, 105, 180), RGB = {255, 105, 180}},
     {Cor = Color3.fromRGB(138, 43, 226), RGB = {138, 43, 226}},
     {Cor = Color3.fromRGB(255, 255, 0), RGB = {255, 255, 0}},
-    -- Cores adicionais
-    {Cor = Color3.fromRGB(0, 255, 255), RGB = {0, 255, 255}},       -- Ciano
-    {Cor = Color3.fromRGB(255, 165, 0), RGB = {255, 165, 0}},       -- Laranja
-    {Cor = Color3.fromRGB(255, 215, 0), RGB = {255, 215, 0}},       -- Dourado
-    {Cor = Color3.fromRGB(255, 255, 255), RGB = {255, 255, 255}},   -- Branco
-    {Cor = Color3.fromRGB(0, 0, 0), RGB = {0, 0, 0}},               -- Preto
-    {Cor = Color3.fromRGB(139, 69, 19), RGB = {139, 69, 19}},       -- Marrom
-    {Cor = Color3.fromRGB(50, 205, 50), RGB = {50, 205, 50}},       -- Verde Limão
-    {Cor = Color3.fromRGB(255, 0, 255), RGB = {255, 0, 255}},       -- Magenta
-    -- Tons pastéis
-    {Cor = Color3.fromRGB(255, 182, 193), RGB = {255, 182, 193}},   -- Rosa claro
-    {Cor = Color3.fromRGB(173, 216, 230), RGB = {173, 216, 230}},   -- Azul claro
-    {Cor = Color3.fromRGB(144, 238, 144), RGB = {144, 238, 144}},   -- Verde claro
-    {Cor = Color3.fromRGB(255, 218, 185), RGB = {255, 218, 185}},   -- Pêssego
-    {Cor = Color3.fromRGB(221, 160, 221), RGB = {221, 160, 221}},   -- Ameixa
-    -- Tons escuros
-    {Cor = Color3.fromRGB(75, 0, 130), RGB = {75, 0, 130}},         -- Índigo
-    {Cor = Color3.fromRGB(0, 100, 0), RGB = {0, 100, 0}},           -- Verde escuro
-    {Cor = Color3.fromRGB(139, 0, 0), RGB = {139, 0, 0}},           -- Vermelho escuro
-    {Cor = Color3.fromRGB(47, 79, 79), RGB = {47, 79, 79}},         -- Cinza escuro
-    -- Metálicas / brilhantes
-    {Cor = Color3.fromRGB(192, 192, 192), RGB = {192, 192, 192}},   -- Prata
-    {Cor = Color3.fromRGB(255, 215, 0), RGB = {255, 215, 0}},       -- Ouro (repetido, mas ok)
-    {Cor = Color3.fromRGB(229, 228, 226), RGB = {229, 228, 226}},   -- Platina
-    {Cor = Color3.fromRGB(205, 127, 50), RGB = {205, 127, 50}},     -- Bronze
-    -- Neon
-    {Cor = Color3.fromRGB(255, 0, 0), RGB = {255, 0, 0}},           -- Vermelho neon
-    {Cor = Color3.fromRGB(0, 255, 0), RGB = {0, 255, 0}},           -- Verde neon
-    {Cor = Color3.fromRGB(0, 0, 255), RGB = {0, 0, 255}},           -- Azul neon
-    {Cor = Color3.fromRGB(255, 255, 0), RGB = {255, 255, 0}},       -- Amarelo neon
-    {Cor = Color3.fromRGB(255, 0, 255), RGB = {255, 0, 255}}        -- Rosa neon
+    {Cor = Color3.fromRGB(0, 255, 255), RGB = {0, 255, 255}},
+    {Cor = Color3.fromRGB(255, 165, 0), RGB = {255, 165, 0}},
+    {Cor = Color3.fromRGB(255, 215, 0), RGB = {255, 215, 0}},
+    {Cor = Color3.fromRGB(255, 255, 255), RGB = {255, 255, 255}},
+    {Cor = Color3.fromRGB(0, 0, 0), RGB = {0, 0, 0}},
+    {Cor = Color3.fromRGB(139, 69, 19), RGB = {139, 69, 19}},
+    {Cor = Color3.fromRGB(50, 205, 50), RGB = {50, 205, 50}},
+    {Cor = Color3.fromRGB(255, 0, 255), RGB = {255, 0, 255}},
+    {Cor = Color3.fromRGB(255, 182, 193), RGB = {255, 182, 193}},
+    {Cor = Color3.fromRGB(173, 216, 230), RGB = {173, 216, 230}},
+    {Cor = Color3.fromRGB(144, 238, 144), RGB = {144, 238, 144}},
+    {Cor = Color3.fromRGB(255, 218, 185), RGB = {255, 218, 185}},
+    {Cor = Color3.fromRGB(221, 160, 221), RGB = {221, 160, 221}},
+    {Cor = Color3.fromRGB(75, 0, 130), RGB = {75, 0, 130}},
+    {Cor = Color3.fromRGB(0, 100, 0), RGB = {0, 100, 0}},
+    {Cor = Color3.fromRGB(139, 0, 0), RGB = {139, 0, 0}},
+    {Cor = Color3.fromRGB(47, 79, 79), RGB = {47, 79, 79}},
+    {Cor = Color3.fromRGB(192, 192, 192), RGB = {192, 192, 192}},
+    {Cor = Color3.fromRGB(229, 228, 226), RGB = {229, 228, 226}},
+    {Cor = Color3.fromRGB(205, 127, 50), RGB = {205, 127, 50}},
+    {Cor = Color3.fromRGB(255, 0, 0), RGB = {255, 0, 0}},
+    {Cor = Color3.fromRGB(0, 255, 0), RGB = {0, 255, 0}},
+    {Cor = Color3.fromRGB(0, 0, 255), RGB = {0, 0, 255}},
+    {Cor = Color3.fromRGB(57, 255, 20), RGB = {57, 255, 20}},
+    {Cor = Color3.fromRGB(255, 20, 147), RGB = {255, 20, 147}},
+    {Cor = Color3.fromRGB(148, 0, 211), RGB = {148, 0, 211}},
+    {Cor = Color3.fromRGB(128, 128, 128), RGB = {128, 128, 128}},
+    {Cor = Color3.fromRGB(240, 230, 140), RGB = {240, 230, 140}},
+    {Cor = Color3.fromRGB(184, 115, 51), RGB = {184, 115, 51}}
 }
 
--- Layout para as cores (agora são muitas, então usamos UIGridLayout com tamanho fixo)
 local CoresFrame = Instance.new("Frame")
-CoresFrame.Size = UDim2.new(1, -10, 0, 120) -- Mais alto para caber mais linhas
+CoresFrame.Size = UDim2.new(1, -10, 0, 150)
 CoresFrame.BackgroundTransparency = 1
 CoresFrame.LayoutOrder = 11
 CoresFrame.Parent = Scroll
 
 local GridCores = Instance.new("UIGridLayout", CoresFrame)
-GridCores.CellSize = UDim2.new(0.09, 0, 0, 22) -- Menor para caber mais colunas
+GridCores.CellSize = UDim2.new(0.09, 0, 0, 22)
 GridCores.CellPadding = UDim2.new(0.01, 0, 0, 4)
 GridCores.SortOrder = Enum.SortOrder.LayoutOrder
 
@@ -264,119 +254,91 @@ for i, corInfo in ipairs(cores) do
     btn.BackgroundColor3 = corInfo.Cor
     btn.Text = ""
     btn.BorderSizePixel = 1
-    btn.BorderColor3 = Color3.new(0,0,0)
+    btn.BorderColor3 = Color3.new(0, 0, 0)
     btn.LayoutOrder = i
     btn.Parent = CoresFrame
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
-    
     btn.MouseButton1Click:Connect(function()
         savedData.tracerLig = true
         savedData.tracerColorRGB = corInfo.RGB
         currentTracerColor = corInfo.Cor
+        savedData.rainbowAtivo = false
         atualizarTudo()
         saveConfig()
     end)
 end
 
--- Seletor RGB personalizado
-criarTitulo("COR PERSONALIZADA (RGB)", 12)
+-- ================== ARCO-ÍRIS ==================
+criarTitulo("MODO ARCO-ÍRIS", 12)
 
-local RGBFrame = Instance.new("Frame")
-RGBFrame.Size = UDim2.new(1, -10, 0, 60)
-RGBFrame.BackgroundTransparency = 1
-RGBFrame.LayoutOrder = 13
-RGBFrame.Parent = Scroll
+local rainbowAtivo = savedData.rainbowAtivo
+local rainbowTask = nil
 
-local function criarSliderRGB(nome, valorInicial, yPos, callback)
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(0, 30, 0, 16)
-    label.Position = UDim2.new(0, 0, 0, yPos)
-    label.BackgroundTransparency = 1
-    label.Text = nome
-    label.TextColor3 = Color3.new(1,1,1)
-    label.TextSize = 9
-    label.Font = Enum.Font.Gotham
-    label.Parent = RGBFrame
+local btnRainbow = criarBotao("🌈 ARCO-ÍRIS: OFF", Color3.fromRGB(120, 50, 200), 13, function() end)
 
-    local slider = Instance.new("Frame")
-    slider.Size = UDim2.new(0, 100, 0, 16)
-    slider.Position = UDim2.new(0, 35, 0, yPos)
-    slider.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
-    slider.BorderSizePixel = 0
-    slider.Parent = RGBFrame
-    Instance.new("UICorner", slider).CornerRadius = UDim.new(0, 4)
-
-    local fill = Instance.new("Frame")
-    fill.Size = UDim2.new(valorInicial / 255, 0, 1, 0)
-    fill.BackgroundColor3 = nome == "R" and Color3.fromRGB(255,0,0) or (nome == "G" and Color3.fromRGB(0,255,0) or Color3.fromRGB(0,0,255))
-    fill.BorderSizePixel = 0
-    fill.Parent = slider
-    Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 4)
-
-    local valueLabel = Instance.new("TextLabel")
-    valueLabel.Size = UDim2.new(0, 30, 0, 16)
-    valueLabel.Position = UDim2.new(0, 140, 0, yPos)
-    valueLabel.BackgroundTransparency = 1
-    valueLabel.Text = tostring(valorInicial)
-    valueLabel.TextColor3 = Color3.new(1,1,1)
-    valueLabel.TextSize = 9
-    valueLabel.Font = Enum.Font.Gotham
-    valueLabel.Parent = RGBFrame
-
-    local dragging = false
-    local function updateFromMouse(x)
-        local rel = math.clamp((x - slider.AbsolutePosition.X) / slider.AbsoluteSize.X, 0, 1)
-        local val = math.floor(rel * 255)
-        fill.Size = UDim2.new(rel, 0, 1, 0)
-        valueLabel.Text = tostring(val)
-        callback(val)
-    end
-    slider.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true
-            updateFromMouse(input.Position.X)
-        end
-    end)
-    game:GetService("UserInputService").InputChanged:Connect(function(input)
-        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-            updateFromMouse(input.Position.X)
-        end
-    end)
-    game:GetService("UserInputService").InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = false
-        end
-    end)
-end
-
-local customR, customG, customB = savedData.tracerColorRGB[1], savedData.tracerColorRGB[2], savedData.tracerColorRGB[3]
-
-local function aplicarCorPersonalizada()
-    savedData.tracerLig = true
-    savedData.tracerColorRGB = {customR, customG, customB}
-    currentTracerColor = Color3.fromRGB(customR, customG, customB)
-    atualizarTudo()
+local function pararRainbow()
+    rainbowAtivo = false
+    savedData.rainbowAtivo = false
+    if rainbowTask then task.cancel(rainbowTask) rainbowTask = nil end
+    btnRainbow.Text = "🌈 ARCO-ÍRIS: OFF"
+    btnRainbow.BackgroundColor3 = Color3.fromRGB(120, 50, 200)
     saveConfig()
 end
 
-criarSliderRGB("R", customR, 0, function(v)
-    customR = v
-    aplicarCorPersonalizada()
-end)
-criarSliderRGB("G", customG, 20, function(v)
-    customG = v
-    aplicarCorPersonalizada()
-end)
-criarSliderRGB("B", customB, 40, function(v)
-    customB = v
-    aplicarCorPersonalizada()
+local function iniciarRainbow()
+    if rainbowTask then task.cancel(rainbowTask) end
+    rainbowAtivo = true
+    savedData.rainbowAtivo = true
+    btnRainbow.Text = "🌈 ARCO-ÍRIS: ON"
+    btnRainbow.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+    rainbowTask = task.spawn(function()
+        local hue = 0
+        while rainbowAtivo do
+            hue = (hue + 0.01) % 1
+            local cor = Color3.fromHSV(hue, 1, 1)
+            currentTracerColor = cor
+            savedData.tracerColorRGB = {
+                math.floor(cor.R * 255),
+                math.floor(cor.G * 255),
+                math.floor(cor.B * 255)
+            }
+            if savedData.tracerLig then
+                for _, obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("Trail") or obj:IsA("Beam") then
+                        pcall(function() obj.Color = ColorSequence.new(cor) end)
+                    elseif obj:IsA("BasePart") then
+                        local n = string.lower(obj.Name)
+                        if n:find("tracer") or n:find("bullet") or n:find("tiro") or n:find("rastro") or n:find("shot") then
+                            pcall(function() obj.Color = cor end)
+                        end
+                    end
+                end
+            end
+            task.wait(0.05)
+        end
+    end)
+end
+
+btnRainbow.MouseButton1Click:Connect(function()
+    if rainbowAtivo then
+        pararRainbow()
+    else
+        savedData.tracerLig = true
+        iniciarRainbow()
+    end
 end)
 
--- ================== FORMATOS DO TRACER ==================
+-- Auto-inicia arco-íris se estava ativo
+if savedData.rainbowAtivo then
+    savedData.tracerLig = true
+    iniciarRainbow()
+end
+
+-- ================== FORMATOS ==================
 criarTitulo("FORMATO DA BALA (7 OPÇÕES)", 14)
 
 local formatos = {
-    {Nome = "Sólido", Id = ""}, 
+    {Nome = "Sólido", Id = ""},
     {Nome = "Redondo", Id = "rbxassetid://243660364"},
     {Nome = "Quadrado", Id = "rbxassetid://5000060950"},
     {Nome = "Faísca", Id = "rbxassetid://243098098"},
@@ -400,13 +362,12 @@ for i, formaInfo in ipairs(formatos) do
     local btn = Instance.new("TextButton")
     btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
     btn.Text = formaInfo.Nome
-    btn.TextColor3 = Color3.new(1,1,1)
+    btn.TextColor3 = Color3.new(1, 1, 1)
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 9
     btn.LayoutOrder = i
     btn.Parent = FormatosFrame
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
-    
     btn.MouseButton1Click:Connect(function()
         savedData.tracerLig = true
         savedData.tracerShapeId = formaInfo.Id
@@ -418,6 +379,11 @@ end
 
 local btnTracerOff = criarBotao("DESLIGAR TRACER", Color3.fromRGB(70, 70, 70), 16, function()
     savedData.tracerLig = false
+    savedData.rainbowAtivo = false
+    if rainbowTask then task.cancel(rainbowTask) rainbowTask = nil end
+    rainbowAtivo = false
+    btnRainbow.Text = "🌈 ARCO-ÍRIS: OFF"
+    btnRainbow.BackgroundColor3 = Color3.fromRGB(120, 50, 200)
     saveConfig()
     HUI:SetCore("SendNotification", {
         Title = "Tracer Desligado",
@@ -475,7 +441,7 @@ btnDeitarFlutuante:GetPropertyChangedSignal("Position"):Connect(function()
     saveConfig()
 end)
 
--- ================== FUNÇÕES E LÓGICA ==================
+-- ================== FUNÇÕES ==================
 local function executarAlgemar()
     pcall(function()
         local currentGui = LocalPlayer.PlayerGui

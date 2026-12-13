@@ -1,0 +1,204 @@
+-- BYPASS SUPREMO: AUTO-REVISTAR (1 CLIQUE SÓ)
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+for _, n in ipairs({"MenuScanner_Delta", "BotaoRevistar_Delta"}) do
+    local o = PlayerGui:FindFirstChild(n); if o then o:Destroy() end
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MenuScanner_Delta"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Parent = PlayerGui
+
+-- ==========================================
+-- MENU PEQUENO
+-- ==========================================
+local Menu = Instance.new("Frame")
+Menu.Size = UDim2.new(0, 170, 0, 50)
+Menu.Position = UDim2.new(0, 20, 0, 100)
+Menu.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Menu.BorderSizePixel = 0
+Menu.Active = true
+Menu.Draggable = true
+Menu.Parent = ScreenGui
+Instance.new("UICorner", Menu).CornerRadius = UDim.new(0, 6)
+
+local T1 = Instance.new("TextButton")
+T1.Size = UDim2.new(0, 80, 0, 18)
+T1.Position = UDim2.new(0, 4, 0, 26)
+T1.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+T1.Text = "Botão: OFF"
+T1.TextColor3 = Color3.new(1,1,1)
+T1.TextSize = 9
+T1.Font = Enum.Font.GothamBold
+T1.Parent = Menu
+Instance.new("UICorner", T1).CornerRadius = UDim.new(0, 4)
+
+local T2 = Instance.new("TextButton")
+T2.Size = UDim2.new(0, 80, 0, 18)
+T2.Position = UDim2.new(0, 86, 0, 26)
+T2.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+T2.Text = "Travar: OFF"
+T2.TextColor3 = Color3.new(1,1,1)
+T2.TextSize = 9
+T2.Font = Enum.Font.GothamBold
+T2.Parent = Menu
+Instance.new("UICorner", T2).CornerRadius = UDim.new(0, 4)
+
+-- ==========================================
+-- BOTÃO FLUTUANTE
+-- ==========================================
+local RoundRevistar = Instance.new("TextButton")
+RoundRevistar.Name = "BotaoRevistar_Delta"
+RoundRevistar.Size = UDim2.new(0, 55, 0, 55)
+RoundRevistar.Position = UDim2.new(0, 200, 0, 300)
+RoundRevistar.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+RoundRevistar.Text = "REV"
+RoundRevistar.TextColor3 = Color3.new(1,1,1)
+RoundRevistar.TextSize = 11
+RoundRevistar.Font = Enum.Font.GothamBold
+RoundRevistar.Visible = false
+RoundRevistar.Active = true
+RoundRevistar.Parent = ScreenGui
+Instance.new("UICorner", RoundRevistar).CornerRadius = UDim.new(1, 0)
+
+-- ==========================================
+-- SISTEMA DE ARRASTAR
+-- ==========================================
+local estaTravado = false
+
+local function configurarArraste(botao)
+    local dragging, dragStart, startPos = false, nil, nil
+    botao.InputBegan:Connect(function(i)
+        if estaTravado then return end 
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = i.Position; startPos = botao.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if not dragging or estaTravado then return end
+        if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+            local d = i.Position - dragStart
+            botao.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then 
+            dragging = false 
+        end
+    end)
+end
+configurarArraste(RoundRevistar)
+
+-- ==========================================
+-- MÓDULO DE AÇÃO 
+-- ==========================================
+local function acharJogadorMaisProximo()
+    local menorDistancia = 999
+    local alvo = nil
+    local raizLocal = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    
+    if raizLocal then
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                local dist = (raizLocal.Position - p.Character.HumanoidRootPart.Position).Magnitude
+                if dist < menorDistancia and dist < 30 then
+                    menorDistancia = dist
+                    alvo = p
+                end
+            end
+        end
+    end
+    return alvo
+end
+
+local function executarRevistar()
+    local jogadorAlvo = acharJogadorMaisProximo()
+    
+    -- 1. Dispara o Prompt
+    if jogadorAlvo then
+        for _, v in pairs(jogadorAlvo.Character:GetDescendants()) do
+            if v:IsA("ProximityPrompt") then
+                pcall(function() v:InputHoldBegin() end)
+                pcall(function() v:InputHoldEnd() end)
+                break
+            end
+        end
+    end
+
+    -- ⚠️ AQUI ESTÁ A CORREÇÃO: Espera o menu do jogo abrir (0.15 segundos)
+    task.wait(0.15)
+
+    -- 2. Acha o botão e clica
+    local botaoAlvo = nil
+    for _, v in ipairs(PlayerGui:GetDescendants()) do
+        if v:IsA("TextButton") or v:IsA("ImageButton") then
+            if v.Name:lower() == "revistar" or (v:IsA("TextButton") and v.Text:lower() == "revistar") then
+                botaoAlvo = v; break
+            end
+        elseif v:IsA("TextLabel") and v.Text:lower() == "revistar" then
+            if v.Parent and (v.Parent:IsA("TextButton") or v.Parent:IsA("ImageButton")) then
+                botaoAlvo = v.Parent; break
+            end
+        end
+    end
+
+    if botaoAlvo then
+        local conexoes = getconnections(botaoAlvo.MouseButton1Click)
+        if conexoes and #conexoes > 0 then
+            for _, c in pairs(conexoes) do
+                pcall(function() c:Fire() end)
+            end
+        end
+        pcall(function() botaoAlvo:Activate() end)
+        return true
+    end
+    return false
+end
+
+-- ==========================================
+-- AÇÃO DO BOTÃO VERMELHO
+-- ==========================================
+local clicando = false
+
+RoundRevistar.MouseButton1Click:Connect(function()
+    if clicando then return end
+    clicando = true
+    
+    local sucesso = executarRevistar()
+    
+    if sucesso then
+        RoundRevistar.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+    else
+        RoundRevistar.BackgroundColor3 = Color3.fromRGB(255, 100, 100)
+    end
+    
+    task.wait(0.15)
+    RoundRevistar.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+    clicando = false
+end)
+
+-- ==========================================
+-- LÓGICA DOS BOTÕES DO MENU
+-- ==========================================
+local botoesVisiveis = false
+T1.MouseButton1Click:Connect(function()
+    botoesVisiveis = not botoesVisiveis
+    T1.Text = botoesVisiveis and "Botão: ON" or "Botão: OFF"
+    T1.BackgroundColor3 = botoesVisiveis and Color3.fromRGB(0,150,70) or Color3.fromRGB(80,80,80)
+    RoundRevistar.Visible = botoesVisiveis
+end)
+
+local modoTravado = false
+T2.MouseButton1Click:Connect(function()
+    modoTravado = not modoTravado
+    estaTravado = modoTravado
+    T2.Text = modoTravado and "Travar: ON" or "Travar: OFF"
+    T2.BackgroundColor3 = modoTravado and Color3.fromRGB(0,150,70) or Color3.fromRGB(80,80,80)
+    RoundRevistar.BackgroundTransparency = modoTravado and 0.2 or 0
+end)

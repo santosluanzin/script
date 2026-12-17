@@ -650,7 +650,7 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
--- ======== DETECÇÃO DE TOQUE DO BOTÃO ACELERAR (COM LIMPEZA DE TOQUES FANTASMAS) ========
+-- ======== DETECÇÃO DE TOQUE DO BOTÃO ACELERAR (COM SOBREPOSIÇÃO) ========
 local activeTouches = {}
 
 UserInputService.InputBegan:Connect(function(input)
@@ -669,6 +669,68 @@ UserInputService.InputEnded:Connect(function(input)
 	activeTouches[input] = nil
 end)
 
+-- Função auxiliar: verifica se um ponto está dentro de um GuiObject
+local function pointInGui(guiObj, pos)
+	if not guiObj or not guiObj.Visible then return false end
+	local absPos = guiObj.AbsolutePosition
+	local absSize = guiObj.AbsoluteSize
+	return pos.X >= absPos.X and pos.X <= absPos.X + absSize.X
+	   and pos.Y >= absPos.Y and pos.Y <= absPos.Y + absSize.Y
+end
+
+-- Função auxiliar: verifica se um ponto está dentro do accelBtn
+-- OU de qualquer botão sobreposto a ele (incluindo botões nativos do Roblox)
+local function isPointOnAccelOrOverlap(pos)
+	-- 1. Dentro do próprio accelBtn
+	if pointInGui(accelBtn, pos) then
+		return true
+	end
+
+	-- 2. Dentro de qualquer botão visível que esteja SOBREPOSTO à área do accelBtn
+	local accelPos = accelBtn.AbsolutePosition
+	local accelSize = accelBtn.AbsoluteSize
+	local accelRect = {
+		x1 = accelPos.X, y1 = accelPos.Y,
+		x2 = accelPos.X + accelSize.X, y2 = accelPos.Y + accelSize.Y
+	}
+
+	local candidates = {}
+	for _, desc in ipairs(gui:GetDescendants()) do
+		if desc:IsA("TextButton") and desc ~= accelBtn and desc.Visible then
+			table.insert(candidates, desc)
+		end
+	end
+
+	-- Botões nativos do Roblox (TouchGui) que possam estar sobrepostos
+	local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
+	if touchGui then
+		for _, desc in ipairs(touchGui:GetDescendants()) do
+			if desc:IsA("TextButton") or desc:IsA("ImageButton") then
+				table.insert(candidates, desc)
+			end
+		end
+	end
+
+	for _, btn in ipairs(candidates) do
+		if pointInGui(btn, pos) then
+			local bPos = btn.AbsolutePosition
+			local bSize = btn.AbsoluteSize
+			local bRect = {
+				x1 = bPos.X, y1 = bPos.Y,
+				x2 = bPos.X + bSize.X, y2 = bPos.Y + bSize.Y
+			}
+			-- Interseção de retângulos
+			local overlapX = math.max(0, math.min(accelRect.x2, bRect.x2) - math.max(accelRect.x1, bRect.x1))
+			local overlapY = math.max(0, math.min(accelRect.y2, bRect.y2) - math.max(accelRect.y1, bRect.y1))
+			if overlapX > 0 and overlapY > 0 then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
 RunService.RenderStepped:Connect(function()
 	if not accelOn then
 		if isAccelerating then startAutoBrake() end
@@ -682,15 +744,12 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	local isTouching = false
-	local accelPos = accelBtn.AbsolutePosition
-	local accelSize = accelBtn.AbsoluteSize
 
 	for input, pos in pairs(activeTouches) do
 		if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
 			activeTouches[input] = nil
 		else
-			if pos.X >= accelPos.X and pos.X <= accelPos.X + accelSize.X and
-			   pos.Y >= accelPos.Y and pos.Y <= accelPos.Y + accelSize.Y then
+			if isPointOnAccelOrOverlap(pos) then
 				isTouching = true
 				break
 			end

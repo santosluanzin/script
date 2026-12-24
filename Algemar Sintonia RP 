@@ -1,4 +1,5 @@
--- SCRIPT INDEPENDENTE V6.4 - SEM LINHA DE ESP + BOTAO REMOVER FORMATO + TUDO INTACTO
+-- SCRIPT INDEPENDENTE V6.5 - SEM LINHA DE ESP + BOTAO REMOVER FORMATO + TUDO INTACTO
+-- CORREÇÃO: NÃO COLORIR AS LINHAS DOS PÉS (FeetTracersFolder / Tracer_<UserId>)
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local HUI = LocalPlayer:WaitForChild("PlayerGui")
@@ -55,7 +56,6 @@ local function temTexto(obj, campo)
     return ""
 end
 
--- Verifica se o objeto pertence a outro player (linhas de ESP/aimbot costumam ficar presas nelas)
 local function pertenceAOutroPlayer(obj)
     local atual = obj
     for _ = 1, 4 do
@@ -67,6 +67,39 @@ local function pertenceAOutroPlayer(obj)
         end
         atual = atual.Parent
     end
+    return false
+end
+
+-- ================== 🛡️ NOVA FUNÇÃO: É LINHA DE PÉS DO RESPECT ARENA? ==================
+-- Detecta qualquer objeto que pertença ao FeetTracersFolder ou que siga o padrão "Tracer_<UserId>"
+local function ehLinhaDosPesRespectArena(obj)
+    if not obj then return false end
+
+    -- 1) Está dentro do FeetTracersFolder (criado pelo Respect Arena Aimbot)
+    local atual = obj
+    local depth = 0
+    while atual and depth < 6 do
+        if atual:IsA("Folder") and atual.Name == "FeetTracersFolder" then
+            return true
+        end
+        atual = atual.Parent
+        depth = depth + 1
+    end
+
+    -- 2) Nome segue o padrão "Tracer_<número>" (ex: Tracer_123456789)
+    local nome = obj.Name or ""
+    if string.match(nome, "^Tracer_%d+$") then
+        return true
+    end
+
+    -- 3) É uma Part com Size típico de linha fina (0.22, 0.22, X) — padrão do Respect Arena
+    if obj:IsA("BasePart") then
+        local s = obj.Size
+        if math.abs(s.X - 0.22) < 0.02 and math.abs(s.Y - 0.22) < 0.02 then
+            return true
+        end
+    end
+
     return false
 end
 
@@ -127,7 +160,7 @@ end
 local currentTracerColor = Color3.fromRGB(savedData.tracerColorRGB[1], savedData.tracerColorRGB[2], savedData.tracerColorRGB[3])
 local currentTexture = savedData.tracerShapeId
 
--- CLASSIFICACAO COM IGNORAR LINHA DE ESP/PLAYER
+-- CLASSIFICACAO COM IGNORAR LINHA DE ESP/PLAYER + LINHA DOS PÉS DO RESPECT ARENA
 local function classificar(obj)
     local nome = string.lower(obj.Name or "")
 
@@ -137,8 +170,10 @@ local function classificar(obj)
        or nome:find("box") or nome:find("draw") or nome:find("skeleton") then
         return nil
     end
-    -- ignora se está preso em outro player
     if pertenceAOutroPlayer(obj) then return nil end
+
+    -- 🛡️ IGNORAR A LINHA DOS PÉS DO RESPECT ARENA
+    if ehLinhaDosPesRespectArena(obj) then return nil end
 
     if obj:IsA("Trail") or obj:IsA("Beam") then return "tracer" end
 
@@ -566,15 +601,19 @@ local btnRemoverFormato = criarBotao("REMOVER FORMATO", Color3.fromRGB(120, 60, 
     savedData.tracerShapeId = ""
     currentTexture = ""
     for _, obj in ipairs(workspace:GetDescendants()) do
-        pcall(function()
-            if obj:IsA("BasePart") then
-                for _, filho in ipairs(obj:GetChildren()) do
-                    if filho:IsA("Texture") or filho:IsA("Decal") then filho:Destroy() end
+        if ehLinhaDosPesRespectArena(obj) then
+            -- não mexe nas linhas dos pés
+        else
+            pcall(function()
+                if obj:IsA("BasePart") then
+                    for _, filho in ipairs(obj:GetChildren()) do
+                        if filho:IsA("Texture") or filho:IsA("Decal") then filho:Destroy() end
+                    end
+                elseif obj:IsA("Trail") or obj:IsA("Beam") then
+                    obj.Texture = ""
                 end
-            elseif obj:IsA("Trail") or obj:IsA("Beam") then
-                obj.Texture = ""
-            end
-        end)
+            end)
+        end
     end
     saveConfig()
     pcall(function()

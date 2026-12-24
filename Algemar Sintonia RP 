@@ -1,4 +1,4 @@
--- SCRIPT INDEPENDENTE V6.2 - TRACANTES FUNCIONANDO + DRAG MOBILE CORRIGIDO
+-- SCRIPT INDEPENDENTE V6.4 - SEM LINHA DE ESP + BOTAO REMOVER FORMATO + TUDO INTACTO
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local HUI = LocalPlayer:WaitForChild("PlayerGui")
@@ -20,6 +20,11 @@ local savedData = {
     tracerColorRGB = {0, 150, 255},
     tracerShapeId = "",
     rainbowAtivo = false,
+    colorirTracer = true,
+    colorirSmoke = false,
+    colorirAmmo = false,
+    colorirBullet = false,
+    colorirMuzzle = false,
     posMenu = {0.5, -100, 0.5, -150},
     posRosa = {0.5, -75, 0.7, 0},
     posAuto = {0.5, -22, 0.7, 0},
@@ -43,11 +48,58 @@ end
 
 if HUI:FindFirstChild("StandaloneAtalhos") then HUI.StandaloneAtalhos:Destroy() end
 
--- ================== HELPERS SEGUROS ==================
+-- ================== HELPERS ==================
 local function temTexto(obj, campo)
     local ok, val = pcall(function() return obj[campo] end)
     if ok and type(val) == "string" then return val:lower() end
     return ""
+end
+
+-- Verifica se o objeto pertence a outro player (linhas de ESP/aimbot costumam ficar presas nelas)
+local function pertenceAOutroPlayer(obj)
+    local atual = obj
+    for _ = 1, 4 do
+        if not atual or not atual.Parent then break end
+        if atual:IsA("Model") then
+            local p = Players:GetPlayerFromCharacter(atual)
+            if p and p ~= LocalPlayer then return true end
+            break
+        end
+        atual = atual.Parent
+    end
+    return false
+end
+
+-- ================== GUARDA COR ORIGINAL ==================
+local originalColors = setmetatable({}, {__mode = "k"})
+
+local function salvarOriginal(obj)
+    if originalColors[obj] then return end
+    pcall(function()
+        if obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("ParticleEmitter") then
+            originalColors[obj] = obj.Color
+        elseif obj:IsA("BasePart") then
+            originalColors[obj] = {obj.Color, obj.Material, obj:FindFirstChildOfClass("Texture") and obj:FindFirstChildOfClass("Texture").Texture or ""}
+        end
+    end)
+end
+
+local function restaurarOriginal(obj)
+    if not obj or not obj.Parent then return end
+    local orig = originalColors[obj]
+    if not orig then return end
+    pcall(function()
+        if obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("ParticleEmitter") then
+            obj.Color = orig
+        elseif obj:IsA("BasePart") then
+            obj.Color = orig[1]
+            obj.Material = orig[2]
+            if orig[3] ~= "" then
+                local tex = obj:FindFirstChildOfClass("Texture")
+                if tex then tex.Texture = orig[3] end
+            end
+        end
+    end)
 end
 
 -- ================== TRACKER ==================
@@ -75,17 +127,60 @@ end
 local currentTracerColor = Color3.fromRGB(savedData.tracerColorRGB[1], savedData.tracerColorRGB[2], savedData.tracerColorRGB[3])
 local currentTexture = savedData.tracerShapeId
 
-local function nomeRelevante(nome)
-    nome = string.lower(nome or "")
-    return nome:find("tracer") or nome:find("bullet") or nome:find("tiro")
-        or nome:find("rastro") or nome:find("shot") or nome:find("smoke")
-        or nome:find("spark") or nome:find("fx") or nome:find("bala")
-        or nome:find("ammo") or nome:find("muzzle")
+-- CLASSIFICACAO COM IGNORAR LINHA DE ESP/PLAYER
+local function classificar(obj)
+    local nome = string.lower(obj.Name or "")
+
+    -- 🔥 IGNORAR LINHAS DE ESP/AIMBOT/PLAYER DRAW
+    if nome:find("esp") or nome:find("snapline") or nome:find("aimbot")
+       or nome:find("playerline") or nome:find("linha") or nome:find("chams")
+       or nome:find("box") or nome:find("draw") or nome:find("skeleton") then
+        return nil
+    end
+    -- ignora se está preso em outro player
+    if pertenceAOutroPlayer(obj) then return nil end
+
+    if obj:IsA("Trail") or obj:IsA("Beam") then return "tracer" end
+
+    if obj:IsA("Smoke") or obj:IsA("ParticleEmitter") then
+        if nome:find("smoke") or nome:find("spark") or nome:find("fx") or nome:find("rastro") then
+            return "smoke"
+        end
+        return nil
+    end
+
+    if obj:IsA("BasePart") then
+        if nome:find("tracer") or nome:find("tiro") or nome:find("rastro") or nome:find("shot") then return "tracer" end
+        if nome:find("bullet") or nome:find("bala") then return "bullet" end
+        if nome:find("ammo") or nome:find("muni") then return "ammo" end
+        if nome:find("muzzle") then return "muzzle" end
+    end
+    return nil
+end
+
+local function deveColorir(tipo)
+    if not savedData.tracerLig then return false end
+    if tipo == "tracer" then return savedData.colorirTracer end
+    if tipo == "smoke" then return savedData.colorirSmoke end
+    if tipo == "bullet" then return savedData.colorirBullet end
+    if tipo == "ammo" then return savedData.colorirAmmo end
+    if tipo == "muzzle" then return savedData.colorirMuzzle end
+    return false
 end
 
 local function travarCor(objeto)
     if not objeto or not objeto.Parent then return end
     if not savedData.tracerLig then return end
+
+    local tipo = classificar(objeto)
+    if not tipo then return end
+
+    salvarOriginal(objeto)
+
+    if not deveColorir(tipo) then
+        restaurarOriginal(objeto)
+        return
+    end
 
     pcall(function()
         if objeto:IsA("Trail") or objeto:IsA("Beam") then
@@ -102,7 +197,7 @@ local function travarCor(objeto)
             if not objeto:GetAttribute("__Locked") then
                 objeto:SetAttribute("__Locked", true)
                 objeto:GetPropertyChangedSignal("Color"):Connect(function()
-                    if savedData.tracerLig and objeto.Parent then
+                    if savedData.tracerLig and deveColorir("tracer") and objeto.Parent then
                         pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
                     end
                 end)
@@ -112,46 +207,42 @@ local function travarCor(objeto)
         end
 
         if objeto:IsA("Smoke") or objeto:IsA("ParticleEmitter") then
-            if nomeRelevante(objeto.Name) then
-                pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
-                if not objeto:GetAttribute("__Locked") then
-                    objeto:SetAttribute("__Locked", true)
-                    objeto:GetPropertyChangedSignal("Color"):Connect(function()
-                        if savedData.tracerLig and objeto.Parent then
-                            pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
-                        end
-                    end)
-                end
-                adicionarRastreado(objeto)
+            pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
+            if not objeto:GetAttribute("__Locked") then
+                objeto:SetAttribute("__Locked", true)
+                objeto:GetPropertyChangedSignal("Color"):Connect(function()
+                    if savedData.tracerLig and deveColorir("smoke") and objeto.Parent then
+                        pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
+                    end
+                end)
             end
+            adicionarRastreado(objeto)
             return
         end
 
         if objeto:IsA("BasePart") then
-            if nomeRelevante(objeto.Name) then
-                pcall(function()
-                    objeto.Color = currentTracerColor
-                    objeto.Material = Enum.Material.Neon
-                    if currentTexture ~= "" then
-                        local tex = objeto:FindFirstChildOfClass("Texture")
-                        if not tex then tex = Instance.new("Texture") tex.Parent = objeto end
-                        tex.Texture = currentTexture
-                    else
-                        for _, filho in ipairs(objeto:GetChildren()) do
-                            if filho:IsA("Texture") or filho:IsA("Decal") then filho:Destroy() end
-                        end
+            pcall(function()
+                objeto.Color = currentTracerColor
+                objeto.Material = Enum.Material.Neon
+                if currentTexture ~= "" then
+                    local tex = objeto:FindFirstChildOfClass("Texture")
+                    if not tex then tex = Instance.new("Texture") tex.Parent = objeto end
+                    tex.Texture = currentTexture
+                else
+                    for _, filho in ipairs(objeto:GetChildren()) do
+                        if filho:IsA("Texture") or filho:IsA("Decal") then filho:Destroy() end
+                    end
+                end
+            end)
+            if not objeto:GetAttribute("__Locked") then
+                objeto:SetAttribute("__Locked", true)
+                objeto:GetPropertyChangedSignal("Color"):Connect(function()
+                    if savedData.tracerLig and deveColorir(tipo) and objeto.Parent then
+                        pcall(function() objeto.Color = currentTracerColor end)
                     end
                 end)
-                if not objeto:GetAttribute("__Locked") then
-                    objeto:SetAttribute("__Locked", true)
-                    objeto:GetPropertyChangedSignal("Color"):Connect(function()
-                        if savedData.tracerLig and objeto.Parent then
-                            pcall(function() objeto.Color = currentTracerColor end)
-                        end
-                    end)
-                end
-                adicionarRastreado(objeto)
             end
+            adicionarRastreado(objeto)
         end
     end)
 end
@@ -162,7 +253,6 @@ workspace.DescendantAdded:Connect(function(obj)
 end)
 
 local function atualizarTudo()
-    if not savedData.tracerLig then return end
     for _, obj in ipairs(workspace:GetDescendants()) do
         pcall(travarCor, obj)
     end
@@ -276,7 +366,16 @@ criarTitulo("DEITAR", 7)
 local btnDeitarToggle = criarBotao("DEITAR: OFF ❌", Color3.fromRGB(200, 50, 50), 8, function() end)
 local btnDeitarTrava = criarBotao("TRAVAR DEITAR: OFF 🔓", Color3.fromRGB(70, 70, 70), 9, function() end)
 
-criarTitulo("COR DO TRAÇANTE (35 CORES)", 10)
+-- ================== 5 BOTOES ON/OFF POR TIPO ==================
+criarTitulo("COLORIR POR TIPO (5 BOTOES)", 10)
+
+local btnColorirTracer = criarBotao("TRAÇANTE: ON ✔️", Color3.fromRGB(40, 167, 69), 11, function() end)
+local btnColorirBullet = criarBotao("BALA: OFF ❌", Color3.fromRGB(200, 50, 50), 12, function() end)
+local btnColorirSmoke = criarBotao("FUMAÇA: OFF ❌", Color3.fromRGB(200, 50, 50), 13, function() end)
+local btnColorirAmmo = criarBotao("MUNIÇÃO: OFF ❌", Color3.fromRGB(200, 50, 50), 14, function() end)
+local btnColorirMuzzle = criarBotao("MUZZLE: OFF ❌", Color3.fromRGB(200, 50, 50), 15, function() end)
+
+criarTitulo("COR DO TRAÇANTE (35 CORES)", 16)
 
 local cores = {
     {Cor = Color3.fromRGB(0, 150, 255), RGB = {0, 150, 255}},
@@ -320,7 +419,7 @@ local CoresFrame = Instance.new("Frame")
 CoresFrame.Size = UDim2.new(1, -10, 0, 0)
 CoresFrame.AutomaticSize = Enum.AutomaticSize.Y
 CoresFrame.BackgroundTransparency = 1
-CoresFrame.LayoutOrder = 11
+CoresFrame.LayoutOrder = 17
 CoresFrame.Parent = Scroll
 
 local GridCores = Instance.new("UIGridLayout", CoresFrame)
@@ -346,20 +445,16 @@ for i, corInfo in ipairs(cores) do
         savedData.rainbowAtivo = false
         if pararRainbowRef then pcall(pararRainbowRef) end
         saveConfig()
-        task.spawn(function()
-            for _, obj in ipairs(workspace:GetDescendants()) do
-                pcall(travarCor, obj)
-            end
-        end)
+        task.spawn(atualizarTudo)
     end)
 end
 
-criarTitulo("MODO ARCO-ÍRIS", 12)
+criarTitulo("MODO ARCO-ÍRIS", 18)
 
 local rainbowAtivo = savedData.rainbowAtivo
 local rainbowTask = nil
 
-btnRainbow = criarBotao("🌈 ARCO-ÍRIS: OFF", Color3.fromRGB(120, 50, 200), 13, function() end)
+btnRainbow = criarBotao("🌈 ARCO-ÍRIS: OFF", Color3.fromRGB(120, 50, 200), 19, function() end)
 
 pararRainbowRef = function()
     rainbowAtivo = false
@@ -390,15 +485,18 @@ iniciarRainbowRef = function()
             if savedData.tracerLig then
                 for _, obj in ipairs(trackedObjects) do
                     if obj and obj.Parent then
-                        pcall(function()
-                            if obj:IsA("Trail") or obj:IsA("Beam") then
-                                obj.Color = ColorSequence.new(cor)
-                            elseif obj:IsA("Smoke") or obj:IsA("ParticleEmitter") then
-                                obj.Color = ColorSequence.new(cor)
-                            elseif obj:IsA("BasePart") then
-                                obj.Color = cor
-                            end
-                        end)
+                        local tipo = classificar(obj)
+                        if tipo and deveColorir(tipo) then
+                            pcall(function()
+                                if obj:IsA("Trail") or obj:IsA("Beam") then
+                                    obj.Color = ColorSequence.new(cor)
+                                elseif obj:IsA("Smoke") or obj:IsA("ParticleEmitter") then
+                                    obj.Color = ColorSequence.new(cor)
+                                elseif obj:IsA("BasePart") then
+                                    obj.Color = cor
+                                end
+                            end)
+                        end
                     end
                 end
             end
@@ -421,7 +519,7 @@ if savedData.rainbowAtivo then
     iniciarRainbowRef()
 end
 
-criarTitulo("FORMATO DA BALA (7 OPÇÕES)", 14)
+criarTitulo("FORMATO DA BALA (7 OPÇÕES)", 20)
 
 local formatos = {
     {Nome = "Sólido", Id = ""},
@@ -436,7 +534,7 @@ local formatos = {
 local FormatosFrame = Instance.new("Frame")
 FormatosFrame.Size = UDim2.new(1, -10, 0, 66)
 FormatosFrame.BackgroundTransparency = 1
-FormatosFrame.LayoutOrder = 15
+FormatosFrame.LayoutOrder = 21
 FormatosFrame.Parent = Scroll
 
 local GridFormatos = Instance.new("UIGridLayout", FormatosFrame)
@@ -459,15 +557,36 @@ for i, formaInfo in ipairs(formatos) do
         savedData.tracerShapeId = formaInfo.Id
         currentTexture = formaInfo.Id
         saveConfig()
-        task.spawn(function()
-            for _, obj in ipairs(workspace:GetDescendants()) do
-                pcall(travarCor, obj)
-            end
-        end)
+        task.spawn(atualizarTudo)
     end)
 end
 
-criarBotao("DESLIGAR TRACER", Color3.fromRGB(70, 70, 70), 16, function()
+-- 🔥 NOVO BOTAO: REMOVER FORMATO
+local btnRemoverFormato = criarBotao("REMOVER FORMATO", Color3.fromRGB(120, 60, 60), 22, function()
+    savedData.tracerShapeId = ""
+    currentTexture = ""
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        pcall(function()
+            if obj:IsA("BasePart") then
+                for _, filho in ipairs(obj:GetChildren()) do
+                    if filho:IsA("Texture") or filho:IsA("Decal") then filho:Destroy() end
+                end
+            elseif obj:IsA("Trail") or obj:IsA("Beam") then
+                obj.Texture = ""
+            end
+        end)
+    end
+    saveConfig()
+    pcall(function()
+        HUI:SetCore("SendNotification", {
+            Title = "Formato removido",
+            Text = "Traçantes voltaram ao formato sólido.",
+            Duration = 3
+        })
+    end)
+end)
+
+criarBotao("DESLIGAR TRACER", Color3.fromRGB(70, 70, 70), 23, function()
     savedData.tracerLig = false
     savedData.rainbowAtivo = false
     if rainbowTask then pcall(task.cancel, rainbowTask) rainbowTask = nil end
@@ -494,7 +613,7 @@ btnRosa.Text = "🔗"
 btnRosa.TextSize = 18
 btnRosa.Visible = savedData.algemaLig
 btnRosa.Active = true
-btnRosa.Draggable = not savedData.algemaTrav -- 🔥 DRAG NATIVO (funciona no mobile)
+btnRosa.Draggable = not savedData.algemaTrav
 btnRosa.Parent = Gui
 Instance.new("UICorner", btnRosa).CornerRadius = UDim.new(1, 0)
 
@@ -507,7 +626,7 @@ btnAutoAlgemaFlutuante.Text = "⚡"
 btnAutoAlgemaFlutuante.TextSize = 18
 btnAutoAlgemaFlutuante.Visible = savedData.autoLig
 btnAutoAlgemaFlutuante.Active = true
-btnAutoAlgemaFlutuante.Draggable = not savedData.autoTrav -- 🔥 DRAG NATIVO
+btnAutoAlgemaFlutuante.Draggable = not savedData.autoTrav
 btnAutoAlgemaFlutuante.Parent = Gui
 Instance.new("UICorner", btnAutoAlgemaFlutuante).CornerRadius = UDim.new(1, 0)
 
@@ -520,7 +639,7 @@ btnDeitarFlutuante.Text = "🛌"
 btnDeitarFlutuante.TextSize = 18
 btnDeitarFlutuante.Visible = savedData.deitLig
 btnDeitarFlutuante.Active = true
-btnDeitarFlutuante.Draggable = not savedData.deitTrav -- 🔥 DRAG NATIVO
+btnDeitarFlutuante.Draggable = not savedData.deitTrav
 btnDeitarFlutuante.Parent = Gui
 Instance.new("UICorner", btnDeitarFlutuante).CornerRadius = UDim.new(1, 0)
 
@@ -542,7 +661,6 @@ local function executarAlgemar()
     pcall(function()
         local currentGui = LocalPlayer.PlayerGui
         local executed = false
-
         for _, gui in ipairs(currentGui:GetChildren()) do
             if gui:IsA("ScreenGui") then
                 local btn = gui:FindFirstChild("Algemar", true) or gui:FindFirstChild("Cuff", true)
@@ -566,7 +684,6 @@ local function executarAlgemar()
                 end
             end
         end
-
         if not executed then
             local char = LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -597,7 +714,6 @@ local function executarDeitar()
     pcall(function()
         local currentGui = LocalPlayer.PlayerGui
         local executed = false
-
         for _, gui in ipairs(currentGui:GetChildren()) do
             if gui:IsA("ScreenGui") then
                 local btn = gui:FindFirstChild("Deitar", true) or gui:FindFirstChild("Sleep", true) or gui:FindFirstChild("Deit", true)
@@ -621,7 +737,6 @@ local function executarDeitar()
                 end
             end
         end
-
         if not executed then
             local char = LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -686,7 +801,7 @@ end)
 
 btnTrava.MouseButton1Click:Connect(function()
     savedData.algemaTrav = not savedData.algemaTrav
-    btnRosa.Draggable = not savedData.algemaTrav -- 🔥 TRAVA/DESTRAVA DE VERDADE
+    btnRosa.Draggable = not savedData.algemaTrav
     btnTrava.Text = savedData.algemaTrav and "TRAVAR ALGEMA: ON 🔒" or "TRAVAR ALGEMA: OFF 🔓"
     btnTrava.BackgroundColor3 = savedData.algemaTrav and Color3.fromRGB(217, 130, 43) or Color3.fromRGB(70, 70, 70)
     saveConfig()
@@ -707,7 +822,7 @@ end)
 
 btnTravaAuto.MouseButton1Click:Connect(function()
     savedData.autoTrav = not savedData.autoTrav
-    btnAutoAlgemaFlutuante.Draggable = not savedData.autoTrav -- 🔥 TRAVA/DESTRAVA DE VERDADE
+    btnAutoAlgemaFlutuante.Draggable = not savedData.autoTrav
     btnTravaAuto.Text = savedData.autoTrav and "TRAVAR AUTO: ON 🔒" or "TRAVAR AUTO: OFF 🔓"
     btnTravaAuto.BackgroundColor3 = savedData.autoTrav and Color3.fromRGB(217, 130, 43) or Color3.fromRGB(70, 70, 70)
     saveConfig()
@@ -747,9 +862,41 @@ end)
 
 btnDeitarTrava.MouseButton1Click:Connect(function()
     savedData.deitTrav = not savedData.deitTrav
-    btnDeitarFlutuante.Draggable = not savedData.deitTrav -- 🔥 TRAVA/DESTRAVA DE VERDADE
+    btnDeitarFlutuante.Draggable = not savedData.deitTrav
     btnDeitarTrava.Text = savedData.deitTrav and "TRAVAR DEITAR: ON 🔒" or "TRAVAR DEITAR: OFF 🔓"
     btnDeitarTrava.BackgroundColor3 = savedData.deitTrav and Color3.fromRGB(217, 130, 43) or Color3.fromRGB(70, 70, 70)
     saveConfig()
 end)
 btnDeitarFlutuante.MouseButton1Click:Connect(executarDeitar)
+
+-- ================== LOGICA DOS 5 BOTOES ==================
+local function atualizarBotoesTipo()
+    btnColorirTracer.Text = savedData.colorirTracer and "TRAÇANTE: ON ✔️" or "TRAÇANTE: OFF ❌"
+    btnColorirTracer.BackgroundColor3 = savedData.colorirTracer and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(200, 50, 50)
+
+    btnColorirBullet.Text = savedData.colorirBullet and "BALA: ON ✔️" or "BALA: OFF ❌"
+    btnColorirBullet.BackgroundColor3 = savedData.colorirBullet and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(200, 50, 50)
+
+    btnColorirSmoke.Text = savedData.colorirSmoke and "FUMAÇA: ON ✔️" or "FUMAÇA: OFF ❌"
+    btnColorirSmoke.BackgroundColor3 = savedData.colorirSmoke and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(200, 50, 50)
+
+    btnColorirAmmo.Text = savedData.colorirAmmo and "MUNIÇÃO: ON ✔️" or "MUNIÇÃO: OFF ❌"
+    btnColorirAmmo.BackgroundColor3 = savedData.colorirAmmo and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(200, 50, 50)
+
+    btnColorirMuzzle.Text = savedData.colorirMuzzle and "MUZZLE: ON ✔️" or "MUZZLE: OFF ❌"
+    btnColorirMuzzle.BackgroundColor3 = savedData.colorirMuzzle and Color3.fromRGB(40, 167, 69) or Color3.fromRGB(200, 50, 50)
+end
+atualizarBotoesTipo()
+
+local function alternarTipo(campo)
+    savedData[campo] = not savedData[campo]
+    atualizarBotoesTipo()
+    saveConfig()
+    task.spawn(atualizarTudo)
+end
+
+btnColorirTracer.MouseButton1Click:Connect(function() alternarTipo("colorirTracer") end)
+btnColorirBullet.MouseButton1Click:Connect(function() alternarTipo("colorirBullet") end)
+btnColorirSmoke.MouseButton1Click:Connect(function() alternarTipo("colorirSmoke") end)
+btnColorirAmmo.MouseButton1Click:Connect(function() alternarTipo("colorirAmmo") end)
+btnColorirMuzzle.MouseButton1Click:Connect(function() alternarTipo("colorirMuzzle") end)

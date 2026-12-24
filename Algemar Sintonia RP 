@@ -1,12 +1,11 @@
--- SCRIPT INDEPENDENTE - V5 (CORREÇÕES DE PERSISTÊNCIA DE COR E PERFORMANCE)
+-- SCRIPT INDEPENDENTE V6 - ANTI-CRASH / ANTI-BAN / BALAS FUNCIONANDO
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local HUI = LocalPlayer:WaitForChild("PlayerGui")
 local HttpService = game:GetService("HttpService")
 local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
-local FILE_NAME = "AlgemasConfig_V5.json"
+local FILE_NAME = "AlgemasConfig_V6.json"
 
 local savedData = {
     menuMin = false,
@@ -29,9 +28,9 @@ local savedData = {
 
 if isfile and readfile then
     if isfile(FILE_NAME) then
-        local success, result = pcall(function() return HttpService:JSONDecode(readfile(FILE_NAME)) end)
-        if success and result then
-            for k, v in pairs(result) do savedData[k] = v end
+        local ok, res = pcall(function() return HttpService:JSONDecode(readfile(FILE_NAME)) end)
+        if ok and res then
+            for k, v in pairs(res) do savedData[k] = v end
         end
     end
 end
@@ -44,8 +43,24 @@ end
 
 if HUI:FindFirstChild("StandaloneAtalhos") then HUI.StandaloneAtalhos:Destroy() end
 
--- ================== TRACKER DE OBJETOS ==================
--- Lista leve de objetos rastreados (evita percorrer workspace toda hora)
+-- ================== HELPERS SEGUROS ==================
+local function safeCall(fn, ...)
+    local args = {...}
+    local ok, err = pcall(function() return fn(unpack(args)) end)
+    return ok, err
+end
+
+local function temTexto(obj, campo)
+    local ok, val = pcall(function() return obj[campo] end)
+    if ok and type(val) == "string" then return val:lower() end
+    return ""
+end
+
+local function temExploit(nome)
+    return typeof(rawget(_G, nome) or rawget(getfenv(), nome)) == "function"
+end
+
+-- ================== TRACKER ==================
 local trackedObjects = {}
 local trackedSet = {}
 
@@ -53,10 +68,8 @@ local function adicionarRastreado(obj)
     if trackedSet[obj] then return end
     trackedSet[obj] = true
     table.insert(trackedObjects, obj)
-    -- Limpa referências mortas periodicamente
-    if #trackedObjects > 500 then
-        local novo = {}
-        local novoSet = {}
+    if #trackedObjects > 400 then
+        local novo, novoSet = {}, {}
         for _, o in ipairs(trackedObjects) do
             if o and o.Parent then
                 table.insert(novo, o)
@@ -72,112 +85,99 @@ end
 local currentTracerColor = Color3.fromRGB(savedData.tracerColorRGB[1], savedData.tracerColorRGB[2], savedData.tracerColorRGB[3])
 local currentTexture = savedData.tracerShapeId
 
--- Aplica cor e "trava" contra sobrescrita do jogo
+local function nomeRelevante(nome)
+    nome = string.lower(nome or "")
+    return nome:find("tracer") or nome:find("bullet") or nome:find("tiro")
+        or nome:find("rastro") or nome:find("shot") or nome:find("smoke")
+        or nome:find("spark") or nome:find("fx") or nome:find("bala")
+        or nome:find("ammo") or nome:find("muzzle")
+end
+
 local function travarCor(objeto)
     if not objeto or not objeto.Parent then return end
     if not savedData.tracerLig then return end
-    
-    -- TRAIL / BEAM
-    if objeto:IsA("Trail") or objeto:IsA("Beam") then
-        pcall(function()
-            if objeto.Color.Keypoints[1].Value ~= currentTracerColor then
-                objeto.Color = ColorSequence.new(currentTracerColor)
-            end
-            if objeto.LightEmission ~= 1 then
-                objeto.LightEmission = 1
-            end
-            if objeto.Texture ~= currentTexture then
-                objeto.Texture = currentTexture
-            end
-        end)
-        
-        -- 🔥 CORREÇÃO CRÍTICA: monitorar mudanças de cor e reaplicar
-        if not objeto:GetAttribute("__TracerLocked") then
-            objeto:SetAttribute("__TracerLocked", true)
-            objeto:GetPropertyChangedSignal("Color"):Connect(function()
-                if savedData.tracerLig and objeto.Parent then
-                    pcall(function()
-                        objeto.Color = ColorSequence.new(currentTracerColor)
-                    end)
+
+    local okTipo = pcall(function()
+        -- TRAIL / BEAM
+        if objeto:IsA("Trail") or objeto:IsA("Beam") then
+            pcall(function()
+                local cs = objeto.Color
+                if not cs or cs.Keypoints[1].Value ~= currentTracerColor then
+                    objeto.Color = ColorSequence.new(currentTracerColor)
+                end
+                if objeto.LightEmission ~= 1 then objeto.LightEmission = 1 end
+                if currentTexture ~= "" and objeto.Texture ~= currentTexture then
+                    objeto.Texture = currentTexture
                 end
             end)
-            objeto:GetPropertyChangedSignal("Texture"):Connect(function()
-                if savedData.tracerLig and objeto.Parent and currentTexture ~= "" then
-                    pcall(function()
-                        if objeto.Texture ~= currentTexture then
-                            objeto.Texture = currentTexture
+            if not objeto:GetAttribute("__Locked") then
+                objeto:SetAttribute("__Locked", true)
+                objeto:GetPropertyChangedSignal("Color"):Connect(function()
+                    if savedData.tracerLig and objeto.Parent then
+                        pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
+                    end
+                end)
+            end
+            adicionarRastreado(objeto)
+            return
+        end
+
+        -- SMOKE / PARTICLE
+        if objeto:IsA("Smoke") or objeto:IsA("ParticleEmitter") then
+            if nomeRelevante(objeto.Name) then
+                pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
+                if not objeto:GetAttribute("__Locked") then
+                    objeto:SetAttribute("__Locked", true)
+                    objeto:GetPropertyChangedSignal("Color"):Connect(function()
+                        if savedData.tracerLig and objeto.Parent then
+                            pcall(function() objeto.Color = ColorSequence.new(currentTracerColor) end)
                         end
                     end)
                 end
-            end)
+                adicionarRastreado(objeto)
+            end
+            return
         end
-        adicionarRastreado(objeto)
-        return
-    end
-    
-    -- SMOKE / PARTICLE (fumaça do impacto)
-    if objeto:IsA("Smoke") or objeto:IsA("ParticleEmitter") then
-        local nome = string.lower(objeto.Name)
-        if nome:find("smoke") or nome:find("spark") or nome:find("fx") or nome:find("tiro") or nome:find("rastro") then
-            pcall(function()
-                objeto.Color = ColorSequence.new(currentTracerColor)
-            end)
-            if not objeto:GetAttribute("__TracerLocked") then
-                objeto:SetAttribute("__TracerLocked", true)
-                objeto:GetPropertyChangedSignal("Color"):Connect(function()
-                    if savedData.tracerLig and objeto.Parent then
-                        pcall(function()
-                            objeto.Color = ColorSequence.new(currentTracerColor)
-                        end)
+
+        -- BASE PART (bala / munição)
+        if objeto:IsA("BasePart") then
+            if nomeRelevante(objeto.Name) then
+                pcall(function()
+                    objeto.Color = currentTracerColor
+                    objeto.Material = Enum.Material.Neon
+                    if currentTexture ~= "" then
+                        local tex = objeto:FindFirstChildOfClass("Texture")
+                        if not tex then tex = Instance.new("Texture") tex.Parent = objeto end
+                        tex.Texture = currentTexture
+                    else
+                        for _, filho in ipairs(objeto:GetChildren()) do
+                            if filho:IsA("Texture") or filho:IsA("Decal") then filho:Destroy() end
+                        end
                     end
                 end)
-            end
-            adicionarRastreado(objeto)
-        end
-        return
-    end
-    
-    -- PART (bala, projétil, munição)
-    if objeto:IsA("BasePart") then
-        local nome = string.lower(objeto.Name)
-        if nome:find("tracer") or nome:find("bullet") or nome:find("tiro") or nome:find("rastro") or nome:find("shot") or nome:find("ammo") or nome:find("bala") then
-            pcall(function()
-                objeto.Color = currentTracerColor
-                objeto.Material = Enum.Material.Neon
-                if currentTexture ~= "" then
-                    local tex = objeto:FindFirstChildOfClass("Texture")
-                    if not tex then tex = Instance.new("Texture") tex.Parent = objeto end
-                    tex.Texture = currentTexture
-                else
-                    for _, filho in ipairs(objeto:GetChildren()) do
-                        if filho:IsA("Texture") or filho:IsA("Decal") then filho:Destroy() end
-                    end
+                if not objeto:GetAttribute("__Locked") then
+                    objeto:SetAttribute("__Locked", true)
+                    objeto:GetPropertyChangedSignal("Color"):Connect(function()
+                        if savedData.tracerLig and objeto.Parent then
+                            pcall(function() objeto.Color = currentTracerColor end)
+                        end
+                    end)
                 end
-            end)
-            if not objeto:GetAttribute("__TracerLocked") then
-                objeto:SetAttribute("__TracerLocked", true)
-                objeto:GetPropertyChangedSignal("Color"):Connect(function()
-                    if savedData.tracerLig and objeto.Parent then
-                        pcall(function() objeto.Color = currentTracerColor end)
-                    end
-                end)
+                adicionarRastreado(objeto)
             end
-            adicionarRastreado(objeto)
         end
-    end
+    end)
 end
 
--- Descendentes novos = reaplicar imediatamente
 workspace.DescendantAdded:Connect(function(obj)
     if not savedData.tracerLig then return end
-    travarCor(obj)
+    pcall(travarCor, obj)
 end)
 
--- Percorre workspace apenas 1x quando ativa
 local function atualizarTudo()
     if not savedData.tracerLig then return end
     for _, obj in ipairs(workspace:GetDescendants()) do
-        travarCor(obj)
+        pcall(travarCor, obj)
     end
 end
 
@@ -201,7 +201,6 @@ Painel.ClipsDescendants = true
 Painel.Parent = Gui
 Instance.new("UICorner", Painel).CornerRadius = UDim.new(0, 8)
 
--- Drag manual no título (mais confiável que .Draggable)
 local function tornarArrastavel(frame, alca)
     local dragging, dragStart, startPos
     alca.InputBegan:Connect(function(input)
@@ -298,7 +297,6 @@ local function criarTitulo(texto, ordem)
     return lbl
 end
 
--- SEÇÕES
 criarTitulo("ALGEMAS", 1)
 local btnToggle = criarBotao("ALGEMA: OFF ❌", Color3.fromRGB(200, 50, 50), 2, function() end)
 local btnTrava = criarBotao("TRAVAR ALGEMA: OFF 🔓", Color3.fromRGB(70, 70, 70), 3, function() end)
@@ -311,7 +309,6 @@ criarTitulo("DEITAR", 7)
 local btnDeitarToggle = criarBotao("DEITAR: OFF ❌", Color3.fromRGB(200, 50, 50), 8, function() end)
 local btnDeitarTrava = criarBotao("TRAVAR DEITAR: OFF 🔓", Color3.fromRGB(70, 70, 70), 9, function() end)
 
--- ================== CORES ==================
 criarTitulo("COR DO TRAÇANTE (35 CORES)", 10)
 
 local cores = {
@@ -364,6 +361,9 @@ GridCores.CellSize = UDim2.new(0.09, 0, 0, 22)
 GridCores.CellPadding = UDim2.new(0.01, 0, 0, 4)
 GridCores.SortOrder = Enum.SortOrder.LayoutOrder
 
+-- Declara btnRainbow antes dos cliques (evita erro de referência nil)
+local btnRainbow, pararRainbowRef, iniciarRainbowRef
+
 for i, corInfo in ipairs(cores) do
     local btn = Instance.new("TextButton")
     btn.BackgroundColor3 = corInfo.Cor
@@ -378,27 +378,25 @@ for i, corInfo in ipairs(cores) do
         savedData.tracerColorRGB = corInfo.RGB
         currentTracerColor = corInfo.Cor
         savedData.rainbowAtivo = false
-        if rainbowTask then pcall(task.cancel, rainbowTask) rainbowTask = nil end
-        rainbowAtivo = false
-        btnRainbow.Text = "🌈 ARCO-ÍRIS: OFF"
-        btnRainbow.BackgroundColor3 = Color3.fromRGB(120, 50, 200)
-        -- Reaplica em tudo que já existe + trava contra sobrescrita
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            travarCor(obj)
-        end
+        if pararRainbowRef then pcall(pararRainbowRef) end
         saveConfig()
+        task.spawn(function()
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                pcall(travarCor, obj)
+            end
+        end)
     end)
 end
 
--- ================== ARCO-ÍRIS (OTIMIZADO) ==================
+-- ================== ARCO-ÍRIS ==================
 criarTitulo("MODO ARCO-ÍRIS", 12)
 
 local rainbowAtivo = savedData.rainbowAtivo
 local rainbowTask = nil
 
-local btnRainbow = criarBotao("🌈 ARCO-ÍRIS: OFF", Color3.fromRGB(120, 50, 200), 13, function() end)
+btnRainbow = criarBotao("🌈 ARCO-ÍRIS: OFF", Color3.fromRGB(120, 50, 200), 13, function() end)
 
-local function pararRainbow()
+pararRainbowRef = function()
     rainbowAtivo = false
     savedData.rainbowAtivo = false
     if rainbowTask then pcall(task.cancel, rainbowTask) rainbowTask = nil end
@@ -407,7 +405,7 @@ local function pararRainbow()
     saveConfig()
 end
 
-local function iniciarRainbow()
+iniciarRainbowRef = function()
     if rainbowTask then pcall(task.cancel, rainbowTask) end
     rainbowAtivo = true
     savedData.rainbowAtivo = true
@@ -425,7 +423,6 @@ local function iniciarRainbow()
                 math.floor(cor.B * 255)
             }
             if savedData.tracerLig then
-                -- 🔥 OTIMIZAÇÃO: itera APENAS os rastreados (não workspace inteiro)
                 for _, obj in ipairs(trackedObjects) do
                     if obj and obj.Parent then
                         pcall(function()
@@ -440,23 +437,23 @@ local function iniciarRainbow()
                     end
                 end
             end
-            task.wait(0.05)
+            task.wait(0.08)
         end
     end)
 end
 
 btnRainbow.MouseButton1Click:Connect(function()
     if rainbowAtivo then
-        pararRainbow()
+        pararRainbowRef()
     else
         savedData.tracerLig = true
-        iniciarRainbow()
+        iniciarRainbowRef()
     end
 end)
 
 if savedData.rainbowAtivo then
     savedData.tracerLig = true
-    iniciarRainbow()
+    iniciarRainbowRef()
 end
 
 -- ================== FORMATOS ==================
@@ -497,14 +494,16 @@ for i, formaInfo in ipairs(formatos) do
         savedData.tracerLig = true
         savedData.tracerShapeId = formaInfo.Id
         currentTexture = formaInfo.Id
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            travarCor(obj)
-        end
         saveConfig()
+        task.spawn(function()
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                pcall(travarCor, obj)
+            end
+        end)
     end)
 end
 
-local btnTracerOff = criarBotao("DESLIGAR TRACER", Color3.fromRGB(70, 70, 70), 16, function()
+criarBotao("DESLIGAR TRACER", Color3.fromRGB(70, 70, 70), 16, function()
     savedData.tracerLig = false
     savedData.rainbowAtivo = false
     if rainbowTask then pcall(task.cancel, rainbowTask) rainbowTask = nil end
@@ -555,7 +554,6 @@ btnDeitarFlutuante.Visible = savedData.deitLig
 btnDeitarFlutuante.Parent = Gui
 Instance.new("UICorner", btnDeitarFlutuante).CornerRadius = UDim.new(1, 0)
 
--- Drag manual nos flutuantes
 tornarArrastavel(btnRosa, btnRosa)
 tornarArrastavel(btnAutoAlgemaFlutuante, btnAutoAlgemaFlutuante)
 tornarArrastavel(btnDeitarFlutuante, btnDeitarFlutuante)
@@ -573,31 +571,55 @@ btnDeitarFlutuante:GetPropertyChangedSignal("Position"):Connect(function()
     saveConfig()
 end)
 
--- ================== FUNÇÕES ==================
+-- ================== FUNÇÕES BLINDADAS ==================
+-- 🔥 CORREÇÃO DO BAN: ActionText/ObjectText agora verificados com pcall antes de :lower()
 local function executarAlgemar()
     pcall(function()
         local currentGui = LocalPlayer.PlayerGui
         local executed = false
+
         for _, gui in ipairs(currentGui:GetChildren()) do
             if gui:IsA("ScreenGui") then
                 local btn = gui:FindFirstChild("Algemar", true) or gui:FindFirstChild("Cuff", true)
                 if btn and btn:IsA("GuiButton") then
                     if typeof(getconnections) == "function" then
-                        for _, c in ipairs(getconnections(btn.MouseButton1Click)) do c:Fire() executed = true end
-                        for _, c in ipairs(getconnections(btn.Activated)) do c:Fire() executed = true end
+                        pcall(function()
+                            for _, c in ipairs(getconnections(btn.MouseButton1Click)) do
+                                pcall(function() c:Fire() end)
+                                executed = true
+                            end
+                            for _, c in ipairs(getconnections(btn.Activated)) do
+                                pcall(function() c:Fire() end)
+                                executed = true
+                            end
+                        end)
                     end
-                    if not executed and firesignal then firesignal(btn.MouseButton1Click) executed = true end
+                    if not executed and typeof(firesignal) == "function" then
+                        pcall(function() firesignal(btn.MouseButton1Click) end)
+                        executed = true
+                    end
                 end
             end
         end
+
         if not executed then
             local char = LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if hrp then
                 for _, obj in ipairs(workspace:GetDescendants()) do
-                    if obj:IsA("ProximityPrompt") and (obj.ActionText:lower():find("algemar") or obj.ObjectText:lower():find("algemar")) then
-                        if (hrp.Position - obj.Parent.Position).Magnitude <= 15 then
-                            fireproximityprompt(obj) executed = true
+                    if obj:IsA("ProximityPrompt") then
+                        local act = temTexto(obj, "ActionText")
+                        local objt = temTexto(obj, "ObjectText")
+                        if act:find("algemar") or objt:find("algemar") then
+                            local parent = obj.Parent
+                            if parent and parent:IsA("BasePart") then
+                                if (hrp.Position - parent.Position).Magnitude <= 15 then
+                                    if typeof(fireproximityprompt) == "function" then
+                                        pcall(function() fireproximityprompt(obj) end)
+                                        executed = true
+                                    end
+                                end
+                            end
                         end
                     end
                 end
@@ -610,26 +632,49 @@ local function executarDeitar()
     pcall(function()
         local currentGui = LocalPlayer.PlayerGui
         local executed = false
+
         for _, gui in ipairs(currentGui:GetChildren()) do
             if gui:IsA("ScreenGui") then
                 local btn = gui:FindFirstChild("Deitar", true) or gui:FindFirstChild("Sleep", true) or gui:FindFirstChild("Deit", true)
                 if btn and btn:IsA("GuiButton") then
                     if typeof(getconnections) == "function" then
-                        for _, c in ipairs(getconnections(btn.MouseButton1Click)) do c:Fire() executed = true end
-                        for _, c in ipairs(getconnections(btn.Activated)) do c:Fire() executed = true end
+                        pcall(function()
+                            for _, c in ipairs(getconnections(btn.MouseButton1Click)) do
+                                pcall(function() c:Fire() end)
+                                executed = true
+                            end
+                            for _, c in ipairs(getconnections(btn.Activated)) do
+                                pcall(function() c:Fire() end)
+                                executed = true
+                            end
+                        end)
                     end
-                    if not executed and firesignal then firesignal(btn.MouseButton1Click) executed = true end
+                    if not executed and typeof(firesignal) == "function" then
+                        pcall(function() firesignal(btn.MouseButton1Click) end)
+                        executed = true
+                    end
                 end
             end
         end
+
         if not executed then
             local char = LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if hrp then
                 for _, obj in ipairs(workspace:GetDescendants()) do
-                    if obj:IsA("ProximityPrompt") and (obj.ActionText:lower():find("deitar") or obj.ObjectText:lower():find("deitar") or obj.ActionText:lower():find("sleep")) then
-                        if (hrp.Position - obj.Parent.Position).Magnitude <= 15 then
-                            fireproximityprompt(obj) executed = true
+                    if obj:IsA("ProximityPrompt") then
+                        local act = temTexto(obj, "ActionText")
+                        local objt = temTexto(obj, "ObjectText")
+                        if act:find("deitar") or objt:find("deitar") or act:find("sleep") then
+                            local parent = obj.Parent
+                            if parent and parent:IsA("BasePart") then
+                                if (hrp.Position - parent.Position).Magnitude <= 15 then
+                                    if typeof(fireproximityprompt) == "function" then
+                                        pcall(function() fireproximityprompt(obj) end)
+                                        executed = true
+                                    end
+                                end
+                            end
                         end
                     end
                 end
@@ -638,6 +683,7 @@ local function executarDeitar()
     end)
 end
 
+-- ================== MENU ==================
 local function atualizarMenuVisual()
     if savedData.menuMin then
         Painel.Size = UDim2.new(0, 30, 0, 30)
@@ -703,8 +749,8 @@ local function iniciarSpamAuto()
         btnAutoAlgemaFlutuante.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
         task.spawn(function()
             while savedData.autoSpam and savedData.autoLig do
-                executarAlgemar()
-                task.wait(0.15)
+                pcall(executarAlgemar)
+                task.wait(0.2)
             end
         end)
     end

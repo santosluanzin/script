@@ -25,12 +25,15 @@ local lockedAccel = savedData.lockedAccel == true
 local accelBtnVisible = savedData.accelBtnVisible == nil and true or savedData.accelBtnVisible
 local reverseOn = savedData.reverseOn == true
 
-local currentSpeed = 0
-local targetSpeed = 0
+local currentSpeed = 0        -- velocidade atual com sinal (+ frente, - ré)
+local targetSpeed = 0         -- velocidade alvo com sinal
 local isAccelerating = false
 local isBraking = false
 local accelLoop = nil
 local brakeLoop = nil
+
+-- desiredDirection: 1 = frente, -1 = ré, 0 = neutro (frear)
+local desiredDirection = 0
 
 local launchIncrement = savedData.launchIncrement or 5
 local maxSpeedLimit = savedData.maxSpeedLimit or 100
@@ -131,7 +134,7 @@ local toggleAccelBtn = makeButton(menu, "ToggleAccelBtn",
 toggleAccelBtn.LayoutOrder = 2.5
 
 local reverseToggleBtn = makeButton(menu, "ReverseToggleBtn",
-	reverseOn and "⬅️ RÉ: ON" or "⬅️ RÉ: OFF",
+	reverseOn and "⬅️ RÉ (Acelerador do Jogo): ON" or "⬅️ RÉ (Acelerador do Jogo): OFF",
 	reverseOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0),
 	UDim2.new(1, 0, 0, 35))
 reverseToggleBtn.LayoutOrder = 2.7
@@ -264,6 +267,25 @@ stroke1.Thickness = 2
 stroke1.Transparency = 0.4
 stroke1.Parent = accelBtn
 
+-- ======== BOTÃO DE RÉ (HUD) ========
+local reverseBtn = makeButton(gui, "ReverseBtn", "⬅️", Color3.fromRGB(40, 80, 200),
+	UDim2.fromOffset(accelBtnSize, accelBtnSize))
+reverseBtn.Visible = false
+reverseBtn.ZIndex = 999999
+reverseBtn:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+reverseBtn.Position = UDim2.new(
+	savedData.reverseBtnPosXScale or 0,
+	savedData.reverseBtnPosXOff or 100,
+	savedData.reverseBtnPosYScale or 0,
+	savedData.reverseBtnPosYOff or 200
+)
+
+local stroke2 = Instance.new("UIStroke")
+stroke2.Color = Color3.new(1,1,1)
+stroke2.Thickness = 2
+stroke2.Transparency = 0.4
+stroke2.Parent = reverseBtn
+
 -- ======== CONTAINER DO PULO ========
 local jumpContainer = Instance.new("Frame")
 jumpContainer.Name = "JumpContainer"
@@ -338,6 +360,10 @@ saveAll = function()
 		accelBtnSize = accelBtnSize,
 		accelBtnPosXOff = accelBtn.Position.X.Offset,
 		accelBtnPosYOff = accelBtn.Position.Y.Offset,
+		reverseBtnPosXScale = reverseBtn.Position.X.Scale,
+		reverseBtnPosXOff = reverseBtn.Position.X.Offset,
+		reverseBtnPosYScale = reverseBtn.Position.Y.Scale,
+		reverseBtnPosYOff = reverseBtn.Position.Y.Offset,
 		jumpVisible = jumpVisible,
 		jumpPosLocked = jumpPosLocked,
 		autoJumpOn = autoJumpOn,
@@ -388,15 +414,18 @@ local function updatePhysics()
 
 	if seat and seat:IsA("VehicleSeat") and seat.Parent then
 		if accelOn and accelBtnVisible then accelBtn.Visible = true else accelBtn.Visible = false end
+		if accelOn and accelBtnVisible then reverseBtn.Visible = true else reverseBtn.Visible = false end
 		if wheelieVisible then wheelieBtn.Visible = true end
 	else
 		accelBtn.Visible = false
+		reverseBtn.Visible = false
 		wheelieBtn.Visible = false
 	end
 
 	if seat ~= lastSeat then
 		isAccelerating = false
 		isBraking = false
+		desiredDirection = 0
 		currentSpeed = 0
 		targetSpeed = 0
 		if accelLoop then task.cancel(accelLoop); accelLoop = nil end
@@ -436,55 +465,111 @@ end
 
 RunService.Heartbeat:Connect(updatePhysics)
 
-local function startAccel()
-	if brakeLoop then task.cancel(brakeLoop); brakeLoop = nil end
-	isBraking = false
-	local dir = reverseOn and -1 or 1
+-- ======== SISTEMA DE ACELERAÇÃO COM TRANSIÇÃO SUAVE ========
+-- Recebe uma direção desejada: 1 = frente, -1 = ré, 0 = frear
+-- Se a direção for oposta à velocidade atual, primeiro freia até 0
+-- e depois acelera na nova direção.
 
-	if currentSpeed == 0 then
-		currentSpeed = launchIncrement * 2 * dir
-		targetSpeed = currentSpeed
-	end
-	isAccelerating = true
-	if accelLoop then task.cancel(accelLoop) end
-	accelLoop = task.spawn(function()
-		while isAccelerating and not isBraking do
-			currentSpeed = currentSpeed + (launchIncrement * dir)
-			if reverseOn then
-				if currentSpeed < -maxSpeedLimit then
-					currentSpeed = -maxSpeedLimit
-				end
-			else
-				if currentSpeed > maxSpeedLimit then
-					currentSpeed = maxSpeedLimit
-				end
-			end
-			targetSpeed = currentSpeed
-			task.wait(stepTime * 0.6)
-		end
-	end)
+local accelTask = nil
+
+local function stopAllLoops()
+	if accelTask then task.cancel(accelTask); accelTask = nil end
+	if accelLoop then task.cancel(accelLoop); accelLoop = nil end
+	if brakeLoop then task.cancel(brakeLoop); brakeLoop = nil end
+	isAccelerating = false
+	isBraking = false
 end
 
-local function startAutoBrake()
-	isAccelerating = false
-	if accelLoop then task.cancel(accelLoop); accelLoop = nil end
-	if isBraking then return end
-	isBraking = true
-	if brakeLoop then task.cancel(brakeLoop) end
-	brakeLoop = task.spawn(function()
-		while math.abs(currentSpeed) > 0 do
-			if currentSpeed > 0 then
-				currentSpeed = math.max(0, currentSpeed - brakeAmount)
-			else
-				currentSpeed = math.min(0, currentSpeed + brakeAmount)
-			end
-			targetSpeed = currentSpeed
-			task.wait(brakeSpeed)
+local function setDesiredDirection(dir)
+	-- dir: 1 (frente), -1 (ré), 0 (neutro)
+	desiredDirection = dir
+
+	stopAllLoops()
+
+	if dir == 0 then
+		-- Só freia até 0
+		if math.abs(currentSpeed) > 0 then
+			isBraking = true
+			brakeLoop = task.spawn(function()
+				while math.abs(currentSpeed) > 0 do
+					if currentSpeed > 0 then
+						currentSpeed = math.max(0, currentSpeed - brakeAmount)
+					else
+						currentSpeed = math.min(0, currentSpeed + brakeAmount)
+					end
+					targetSpeed = currentSpeed
+					task.wait(brakeSpeed)
+				end
+				targetSpeed = 0
+				currentSpeed = 0
+				isBraking = false
+			end)
 		end
-		targetSpeed = 0
-		currentSpeed = 0
-		isBraking = false
-	end)
+		return
+	end
+
+	-- dir == 1 ou -1
+	-- Se a velocidade atual está no sentido OPOSTO, primeiro freia até 0
+	local speedSign = currentSpeed > 0 and 1 or (currentSpeed < 0 and -1 or 0)
+
+	if speedSign ~= 0 and speedSign ~= dir then
+		-- Transição: freia até 0, depois acelera na direção desejada
+		isBraking = true
+		brakeLoop = task.spawn(function()
+			while math.abs(currentSpeed) > 0 do
+				if currentSpeed > 0 then
+					currentSpeed = math.max(0, currentSpeed - brakeAmount)
+				else
+					currentSpeed = math.min(0, currentSpeed + brakeAmount)
+				end
+				targetSpeed = currentSpeed
+				task.wait(brakeSpeed)
+			end
+			targetSpeed = 0
+			currentSpeed = 0
+			isBraking = false
+
+			-- Agora acelera na direção desejada (se ainda for a mesma)
+			if desiredDirection == dir then
+				isAccelerating = true
+				if currentSpeed == 0 then
+					currentSpeed = launchIncrement * 2 * dir
+					targetSpeed = currentSpeed
+				end
+				accelLoop = task.spawn(function()
+					while isAccelerating and not isBraking and desiredDirection == dir do
+						currentSpeed = currentSpeed + (launchIncrement * dir)
+						if dir == 1 then
+							if currentSpeed > maxSpeedLimit then currentSpeed = maxSpeedLimit end
+						else
+							if currentSpeed < -maxSpeedLimit then currentSpeed = -maxSpeedLimit end
+						end
+						targetSpeed = currentSpeed
+						task.wait(stepTime * 0.6)
+					end
+				end)
+			end
+		end)
+	else
+		-- Mesma direção ou velocidade zero: acelera direto
+		isAccelerating = true
+		if currentSpeed == 0 then
+			currentSpeed = launchIncrement * 2 * dir
+			targetSpeed = currentSpeed
+		end
+		accelLoop = task.spawn(function()
+			while isAccelerating and not isBraking and desiredDirection == dir do
+				currentSpeed = currentSpeed + (launchIncrement * dir)
+				if dir == 1 then
+					if currentSpeed > maxSpeedLimit then currentSpeed = maxSpeedLimit end
+				else
+					if currentSpeed < -maxSpeedLimit then currentSpeed = -maxSpeedLimit end
+				end
+				targetSpeed = currentSpeed
+				task.wait(stepTime * 0.6)
+			end
+		end)
+	end
 end
 
 -- ======== TEXTBOX HANDLERS ========
@@ -533,6 +618,7 @@ sizeInput.FocusLost:Connect(function()
 	if num and num > 0 then
 		accelBtnSize = num
 		accelBtn.Size = UDim2.fromOffset(accelBtnSize, accelBtnSize)
+		reverseBtn.Size = UDim2.fromOffset(accelBtnSize, accelBtnSize)
 		saveAll()
 	end
 end)
@@ -555,6 +641,27 @@ accelBtn.InputEnded:Connect(function(input)
 			draggingAccel = false
 			savedAccelPosX = accelBtn.Position.X.Offset
 			savedAccelPosY = accelBtn.Position.Y.Offset
+			saveAll()
+		end
+	end
+end)
+
+-- ======== ARRASTAR RÉ ========
+local draggingReverse = false
+local dragStartReverse, startPosReverse
+
+reverseBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		draggingReverse = true
+		dragStartReverse = input.Position
+		startPosReverse = reverseBtn.Position
+	end
+end)
+
+reverseBtn.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if draggingReverse then
+			draggingReverse = false
 			saveAll()
 		end
 	end
@@ -641,6 +748,17 @@ UserInputService.InputChanged:Connect(function(input)
 			end
 		end
 	end
+	if draggingReverse then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStartReverse
+			if not lockedAccel then
+				reverseBtn.Position = UDim2.new(
+					startPosReverse.X.Scale, startPosReverse.X.Offset + delta.X,
+					startPosReverse.Y.Scale, startPosReverse.Y.Offset + delta.Y
+				)
+			end
+		end
+	end
 	if jumpDragging then
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local delta = input.Position - jumpDragStart
@@ -678,7 +796,7 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
--- ======== DETECÇÃO DE TOQUE DO BOTÃO ACELERAR (COM SOBREPOSIÇÃO) ========
+-- ======== DETECÇÃO DE TOQUE ========
 local activeTouches = {}
 
 UserInputService.InputBegan:Connect(function(input)
@@ -710,7 +828,7 @@ end
 local function getNativeAccelButtons()
 	local list = {}
 
-	-- Botões do TouchGui nativo do Roblox (controle mobile padrão)
+	-- Botões do TouchGui nativo do Roblox
 	local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
 	if touchGui then
 		local touchFrame = touchGui:FindFirstChild("TouchControlFrame")
@@ -745,7 +863,7 @@ local function getNativeAccelButtons()
 	return list
 end
 
--- Cache dos botões nativos (atualizado periodicamente)
+-- Cache dos botões nativos
 local nativeAccelCache = {}
 task.spawn(function()
 	while true do
@@ -754,24 +872,22 @@ task.spawn(function()
 	end
 end)
 
--- Verifica se o ponto está:
---   a) dentro do accelBtn custom
---   b) dentro de QUALQUER botão sobreposto a ele (seu GUI + TouchGui)
---   c) dentro de QUALQUER botão nativo de acelerar do jogo
-local function isPointOnAccelOrOverlap(pos)
-	-- a) próprio accelBtn
-	if pointInGui(accelBtn, pos) then
-		return true
-	end
-
-	-- c) botões nativos do jogo (acelerador do game)
+-- Verifica se o ponto está sobre um botão nativo de acelerar
+local function isPointOnNativeAccel(pos)
 	for _, btn in ipairs(nativeAccelCache) do
 		if pointInGui(btn, pos) then
 			return true
 		end
 	end
+	return false
+end
 
-	-- b) botões sobrepostos à área do accelBtn
+-- Verifica se o ponto está sobre o accelBtn custom OU sobreposto a ele
+local function isPointOnAccelBtn(pos)
+	if pointInGui(accelBtn, pos) then
+		return true
+	end
+
 	local accelPos = accelBtn.AbsolutePosition
 	local accelSize = accelBtn.AbsoluteSize
 	local accelRect = {
@@ -781,7 +897,7 @@ local function isPointOnAccelOrOverlap(pos)
 
 	local candidates = {}
 	for _, desc in ipairs(gui:GetDescendants()) do
-		if desc:IsA("TextButton") and desc ~= accelBtn and desc.Visible then
+		if desc:IsA("TextButton") and desc ~= accelBtn and desc ~= reverseBtn and desc.Visible then
 			table.insert(candidates, desc)
 		end
 	end
@@ -813,35 +929,62 @@ local function isPointOnAccelOrOverlap(pos)
 	return false
 end
 
+-- Verifica se o ponto está sobre o reverseBtn custom
+local function isPointOnReverseBtn(pos)
+	return pointInGui(reverseBtn, pos)
+end
+
+-- ======== LOOP PRINCIPAL DE CONTROLE ========
 RunService.RenderStepped:Connect(function()
 	if not accelOn then
-		if isAccelerating then startAutoBrake() end
+		if desiredDirection ~= 0 then
+			setDesiredDirection(0)
+		end
 		return
 	end
 
 	local seat = getSeat()
 	if not seat or not seat:IsA("VehicleSeat") then
-		if isAccelerating then startAutoBrake() end
+		if desiredDirection ~= 0 then
+			setDesiredDirection(0)
+		end
 		return
 	end
 
-	local isTouching = false
+	-- Prioridade: reverseBtn (ré manual) > accelBtn (frente) > acelerador nativo do jogo
+	local touchReverse = false
+	local touchAccelBtn = false
+	local touchNativeAccel = false
 
 	for input, pos in pairs(activeTouches) do
 		if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
 			activeTouches[input] = nil
 		else
-			if isPointOnAccelOrOverlap(pos) then
-				isTouching = true
-				break
+			if isPointOnReverseBtn(pos) then
+				touchReverse = true
+			elseif isPointOnAccelBtn(pos) then
+				touchAccelBtn = true
+			elseif isPointOnNativeAccel(pos) then
+				touchNativeAccel = true
 			end
 		end
 	end
 
-	if isTouching then
-		if not isAccelerating then startAccel() end
-	else
-		if isAccelerating then startAutoBrake() end
+	local newDir = 0
+
+	if touchReverse then
+		-- Botão de ré manual: sempre dá ré
+		newDir = -1
+	elseif touchAccelBtn then
+		-- Botão redondo de acelerar: sempre acelera pra frente
+		newDir = 1
+	elseif touchNativeAccel then
+		-- Acelerador nativo do jogo: obedece reverseOn
+		newDir = reverseOn and -1 or 1
+	end
+
+	if newDir ~= desiredDirection then
+		setDesiredDirection(newDir)
 	end
 end)
 
@@ -852,18 +995,18 @@ onOffBtn.MouseButton1Click:Connect(function()
 	onOffBtn.BackgroundColor3 = accelOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
 
 	activeTouches = {}
-	isAccelerating = false
-	isBraking = false
+	setDesiredDirection(0)
 	currentSpeed = 0
 	targetSpeed = 0
-	if accelLoop then task.cancel(accelLoop); accelLoop = nil end
-	if brakeLoop then task.cancel(brakeLoop); brakeLoop = nil end
+	stopAllLoops()
 
 	local seat = getSeat()
 	if seat and seat:IsA("VehicleSeat") then
 		accelBtn.Visible = accelOn and accelBtnVisible
+		reverseBtn.Visible = accelOn and accelBtnVisible
 	else
 		accelBtn.Visible = false
+		reverseBtn.Visible = false
 	end
 
 	if accelOn then
@@ -880,26 +1023,18 @@ toggleAccelBtn.MouseButton1Click:Connect(function()
 	local seat = getSeat()
 	if seat and seat:IsA("VehicleSeat") and accelOn and accelBtnVisible then
 		accelBtn.Visible = true
+		reverseBtn.Visible = true
 	else
 		accelBtn.Visible = false
+		reverseBtn.Visible = false
 	end
 	saveAll()
 end)
 
 reverseToggleBtn.MouseButton1Click:Connect(function()
 	reverseOn = not reverseOn
-	reverseToggleBtn.Text = reverseOn and "⬅️ RÉ: ON" or "⬅️ RÉ: OFF"
+	reverseToggleBtn.Text = reverseOn and "⬅️ RÉ (Acelerador do Jogo): ON" or "⬅️ RÉ (Acelerador do Jogo): OFF"
 	reverseToggleBtn.BackgroundColor3 = reverseOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
-
-	-- Se estiver acelerando, para e zera pra evitar conflito de direção
-	if isAccelerating or isBraking then
-		isAccelerating = false
-		isBraking = false
-		if accelLoop then task.cancel(accelLoop); accelLoop = nil end
-		if brakeLoop then task.cancel(brakeLoop); brakeLoop = nil end
-		currentSpeed = 0
-		targetSpeed = 0
-	end
 	saveAll()
 end)
 

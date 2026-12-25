@@ -22,6 +22,8 @@ local saveAll -- forward decl
 -- ======== VARIÁVEIS ========
 local accelOn = savedData.accelOn == nil and true or savedData.accelOn
 local lockedAccel = savedData.lockedAccel == true
+local accelBtnVisible = savedData.accelBtnVisible == nil and true or savedData.accelBtnVisible
+local reverseOn = savedData.reverseOn == true
 
 local currentSpeed = 0
 local targetSpeed = 0
@@ -95,7 +97,7 @@ menu.Position = UDim2.fromOffset(
 menu.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
 menu.BorderSizePixel = 0
 menu.ZIndex = 5
-menu.CanvasSize = UDim2.new(0, 0, 0, 950)
+menu.CanvasSize = UDim2.new(0, 0, 0, 1000)
 menu.ScrollBarThickness = 6
 menu.Parent = gui
 
@@ -121,6 +123,18 @@ minimizeBtn.LayoutOrder = 1
 
 local onOffBtn = makeButton(menu, "OnOffButton", accelOn and "ON" or "OFF", accelOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0), UDim2.new(1, 0, 0, 35))
 onOffBtn.LayoutOrder = 2
+
+local toggleAccelBtn = makeButton(menu, "ToggleAccelBtn",
+	accelBtnVisible and "🔴 Botão Redondo: ON" or "🔴 Botão Redondo: OFF",
+	accelBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0),
+	UDim2.new(1, 0, 0, 35))
+toggleAccelBtn.LayoutOrder = 2.5
+
+local reverseToggleBtn = makeButton(menu, "ReverseToggleBtn",
+	reverseOn and "⬅️ RÉ: ON" or "⬅️ RÉ: OFF",
+	reverseOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0),
+	UDim2.new(1, 0, 0, 35))
+reverseToggleBtn.LayoutOrder = 2.7
 
 local lockBtn = makeButton(menu, "LockButton", lockedAccel and "🔒 Acel. Travado" or "🔓 Acel. Livre", lockedAccel and Color3.fromRGB(200,50,50) or Color3.fromRGB(50,120,200), UDim2.new(1, 0, 0, 35))
 lockBtn.LayoutOrder = 3
@@ -319,6 +333,8 @@ saveAll = function()
 		brakeRatePerSec = brakeRatePerSec,
 		accelOn = accelOn,
 		lockedAccel = lockedAccel,
+		accelBtnVisible = accelBtnVisible,
+		reverseOn = reverseOn,
 		accelBtnSize = accelBtnSize,
 		accelBtnPosXOff = accelBtn.Position.X.Offset,
 		accelBtnPosYOff = accelBtn.Position.Y.Offset,
@@ -371,7 +387,7 @@ local function updatePhysics()
 	local seat = getSeat()
 
 	if seat and seat:IsA("VehicleSeat") and seat.Parent then
-		if accelOn then accelBtn.Visible = true end
+		if accelOn and accelBtnVisible then accelBtn.Visible = true else accelBtn.Visible = false end
 		if wheelieVisible then wheelieBtn.Visible = true end
 	else
 		accelBtn.Visible = false
@@ -407,7 +423,7 @@ local function updatePhysics()
 		end)
 		local targetVel = chassis.CFrame.LookVector * (targetSpeed * 1.5)
 		local currentVel = chassis.AssemblyLinearVelocity
-		local smoothVel = currentVel:Lerp(Vector3.new(targetVel.X, currentVel.Y, targetVel.Z), 0.2)
+		local smoothVel = currentVel:Lerp(Vector3.new(targetVel.X, currentVel.Y, targetVel.Z), 0.5)
 		pcall(function()
 			chassis.AssemblyLinearVelocity = smoothVel
 		end)
@@ -423,20 +439,28 @@ RunService.Heartbeat:Connect(updatePhysics)
 local function startAccel()
 	if brakeLoop then task.cancel(brakeLoop); brakeLoop = nil end
 	isBraking = false
-	if currentSpeed <= 0 then
-		currentSpeed = launchIncrement
+	local dir = reverseOn and -1 or 1
+
+	if currentSpeed == 0 then
+		currentSpeed = launchIncrement * 2 * dir
 		targetSpeed = currentSpeed
 	end
 	isAccelerating = true
 	if accelLoop then task.cancel(accelLoop) end
 	accelLoop = task.spawn(function()
 		while isAccelerating and not isBraking do
-			currentSpeed = currentSpeed + launchIncrement
-			if currentSpeed > maxSpeedLimit then
-				currentSpeed = maxSpeedLimit
+			currentSpeed = currentSpeed + (launchIncrement * dir)
+			if reverseOn then
+				if currentSpeed < -maxSpeedLimit then
+					currentSpeed = -maxSpeedLimit
+				end
+			else
+				if currentSpeed > maxSpeedLimit then
+					currentSpeed = maxSpeedLimit
+				end
 			end
 			targetSpeed = currentSpeed
-			task.wait(stepTime)
+			task.wait(stepTime * 0.6)
 		end
 	end)
 end
@@ -448,8 +472,12 @@ local function startAutoBrake()
 	isBraking = true
 	if brakeLoop then task.cancel(brakeLoop) end
 	brakeLoop = task.spawn(function()
-		while currentSpeed > 0 do
-			currentSpeed = math.max(0, currentSpeed - brakeAmount)
+		while math.abs(currentSpeed) > 0 do
+			if currentSpeed > 0 then
+				currentSpeed = math.max(0, currentSpeed - brakeAmount)
+			else
+				currentSpeed = math.min(0, currentSpeed + brakeAmount)
+			end
 			targetSpeed = currentSpeed
 			task.wait(brakeSpeed)
 		end
@@ -678,15 +706,72 @@ local function pointInGui(guiObj, pos)
 	   and pos.Y >= absPos.Y and pos.Y <= absPos.Y + absSize.Y
 end
 
--- Função auxiliar: verifica se um ponto está dentro do accelBtn
--- OU de qualquer botão sobreposto a ele (incluindo botões nativos do Roblox)
+-- ======== DETECÇÃO DE BOTÕES NATIVOS DE ACELERAR DO JOGO ========
+local function getNativeAccelButtons()
+	local list = {}
+
+	-- Botões do TouchGui nativo do Roblox (controle mobile padrão)
+	local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
+	if touchGui then
+		local touchFrame = touchGui:FindFirstChild("TouchControlFrame")
+		if touchFrame then
+			for _, desc in ipairs(touchFrame:GetDescendants()) do
+				if desc:IsA("TextButton") or desc:IsA("ImageButton") then
+					local n = desc.Name:lower()
+					if n:find("accelerat") or n:find("aceler") or n:find("throttle")
+					   or n:find("drive") or n:find("gas") or n:find("speed") then
+						table.insert(list, desc)
+					end
+				end
+			end
+		end
+	end
+
+	-- Botões do próprio jogo (fora do TouchGui)
+	for _, pg in ipairs(player.PlayerGui:GetChildren()) do
+		if pg ~= gui and pg.Name ~= "TouchGui" then
+			for _, desc in ipairs(pg:GetDescendants()) do
+				if desc:IsA("TextButton") or desc:IsA("ImageButton") then
+					local n = desc.Name:lower()
+					if n:find("accelerat") or n:find("aceler") or n:find("throttle")
+					   or n:find("drive") or n:find("gas") or n:find("speed") then
+						table.insert(list, desc)
+					end
+				end
+			end
+		end
+	end
+
+	return list
+end
+
+-- Cache dos botões nativos (atualizado periodicamente)
+local nativeAccelCache = {}
+task.spawn(function()
+	while true do
+		nativeAccelCache = getNativeAccelButtons()
+		task.wait(1)
+	end
+end)
+
+-- Verifica se o ponto está:
+--   a) dentro do accelBtn custom
+--   b) dentro de QUALQUER botão sobreposto a ele (seu GUI + TouchGui)
+--   c) dentro de QUALQUER botão nativo de acelerar do jogo
 local function isPointOnAccelOrOverlap(pos)
-	-- 1. Dentro do próprio accelBtn
+	-- a) próprio accelBtn
 	if pointInGui(accelBtn, pos) then
 		return true
 	end
 
-	-- 2. Dentro de qualquer botão visível que esteja SOBREPOSTO à área do accelBtn
+	-- c) botões nativos do jogo (acelerador do game)
+	for _, btn in ipairs(nativeAccelCache) do
+		if pointInGui(btn, pos) then
+			return true
+		end
+	end
+
+	-- b) botões sobrepostos à área do accelBtn
 	local accelPos = accelBtn.AbsolutePosition
 	local accelSize = accelBtn.AbsoluteSize
 	local accelRect = {
@@ -700,8 +785,6 @@ local function isPointOnAccelOrOverlap(pos)
 			table.insert(candidates, desc)
 		end
 	end
-
-	-- Botões nativos do Roblox (TouchGui) que possam estar sobrepostos
 	local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
 	if touchGui then
 		for _, desc in ipairs(touchGui:GetDescendants()) do
@@ -719,7 +802,6 @@ local function isPointOnAccelOrOverlap(pos)
 				x1 = bPos.X, y1 = bPos.Y,
 				x2 = bPos.X + bSize.X, y2 = bPos.Y + bSize.Y
 			}
-			-- Interseção de retângulos
 			local overlapX = math.max(0, math.min(accelRect.x2, bRect.x2) - math.max(accelRect.x1, bRect.x1))
 			local overlapY = math.max(0, math.min(accelRect.y2, bRect.y2) - math.max(accelRect.y1, bRect.y1))
 			if overlapX > 0 and overlapY > 0 then
@@ -779,13 +861,44 @@ onOffBtn.MouseButton1Click:Connect(function()
 
 	local seat = getSeat()
 	if seat and seat:IsA("VehicleSeat") then
-		accelBtn.Visible = accelOn
+		accelBtn.Visible = accelOn and accelBtnVisible
 	else
 		accelBtn.Visible = false
 	end
 
 	if accelOn then
 		accelBtn.Position = UDim2.fromOffset(savedAccelPosX, savedAccelPosY)
+	end
+	saveAll()
+end)
+
+toggleAccelBtn.MouseButton1Click:Connect(function()
+	accelBtnVisible = not accelBtnVisible
+	toggleAccelBtn.Text = accelBtnVisible and "🔴 Botão Redondo: ON" or "🔴 Botão Redondo: OFF"
+	toggleAccelBtn.BackgroundColor3 = accelBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
+
+	local seat = getSeat()
+	if seat and seat:IsA("VehicleSeat") and accelOn and accelBtnVisible then
+		accelBtn.Visible = true
+	else
+		accelBtn.Visible = false
+	end
+	saveAll()
+end)
+
+reverseToggleBtn.MouseButton1Click:Connect(function()
+	reverseOn = not reverseOn
+	reverseToggleBtn.Text = reverseOn and "⬅️ RÉ: ON" or "⬅️ RÉ: OFF"
+	reverseToggleBtn.BackgroundColor3 = reverseOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
+
+	-- Se estiver acelerando, para e zera pra evitar conflito de direção
+	if isAccelerating or isBraking then
+		isAccelerating = false
+		isBraking = false
+		if accelLoop then task.cancel(accelLoop); accelLoop = nil end
+		if brakeLoop then task.cancel(brakeLoop); brakeLoop = nil end
+		currentSpeed = 0
+		targetSpeed = 0
 	end
 	saveAll()
 end)

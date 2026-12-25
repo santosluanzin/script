@@ -23,16 +23,16 @@ local saveAll -- forward decl
 local accelOn = savedData.accelOn == nil and true or savedData.accelOn
 local lockedAccel = savedData.lockedAccel == true
 local accelBtnVisible = savedData.accelBtnVisible == nil and true or savedData.accelBtnVisible
+local reverseBtnVisible = savedData.reverseBtnVisible == nil and true or savedData.reverseBtnVisible
 local reverseOn = savedData.reverseOn == true
 
-local currentSpeed = 0        -- velocidade atual com sinal (+ frente, - ré)
-local targetSpeed = 0         -- velocidade alvo com sinal
+local currentSpeed = 0
+local targetSpeed = 0
 local isAccelerating = false
 local isBraking = false
 local accelLoop = nil
 local brakeLoop = nil
 
--- desiredDirection: 1 = frente, -1 = ré, 0 = neutro (frear)
 local desiredDirection = 0
 
 local launchIncrement = savedData.launchIncrement or 5
@@ -128,16 +128,16 @@ local onOffBtn = makeButton(menu, "OnOffButton", accelOn and "ON" or "OFF", acce
 onOffBtn.LayoutOrder = 2
 
 local toggleAccelBtn = makeButton(menu, "ToggleAccelBtn",
-	accelBtnVisible and "🔴 Botão Redondo: ON" or "🔴 Botão Redondo: OFF",
+	accelBtnVisible and "🔴 Botão Acelerar: ON" or "🔴 Botão Acelerar: OFF",
 	accelBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0),
 	UDim2.new(1, 0, 0, 35))
 toggleAccelBtn.LayoutOrder = 2.5
 
-local reverseToggleBtn = makeButton(menu, "ReverseToggleBtn",
-	reverseOn and "⬅️ RÉ (Acelerador do Jogo): ON" or "⬅️ RÉ (Acelerador do Jogo): OFF",
-	reverseOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0),
+local toggleReverseBtn = makeButton(menu, "ToggleReverseBtn",
+	reverseBtnVisible and "⬅️ Botão Ré: ON" or "⬅️ Botão Ré: OFF",
+	reverseBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0),
 	UDim2.new(1, 0, 0, 35))
-reverseToggleBtn.LayoutOrder = 2.7
+toggleReverseBtn.LayoutOrder = 2.7
 
 local lockBtn = makeButton(menu, "LockButton", lockedAccel and "🔒 Acel. Travado" or "🔓 Acel. Livre", lockedAccel and Color3.fromRGB(200,50,50) or Color3.fromRGB(50,120,200), UDim2.new(1, 0, 0, 35))
 lockBtn.LayoutOrder = 3
@@ -356,6 +356,7 @@ saveAll = function()
 		accelOn = accelOn,
 		lockedAccel = lockedAccel,
 		accelBtnVisible = accelBtnVisible,
+		reverseBtnVisible = reverseBtnVisible,
 		reverseOn = reverseOn,
 		accelBtnSize = accelBtnSize,
 		accelBtnPosXOff = accelBtn.Position.X.Offset,
@@ -414,7 +415,7 @@ local function updatePhysics()
 
 	if seat and seat:IsA("VehicleSeat") and seat.Parent then
 		if accelOn and accelBtnVisible then accelBtn.Visible = true else accelBtn.Visible = false end
-		if accelOn and accelBtnVisible then reverseBtn.Visible = true else reverseBtn.Visible = false end
+		if accelOn and reverseBtnVisible then reverseBtn.Visible = true else reverseBtn.Visible = false end
 		if wheelieVisible then wheelieBtn.Visible = true end
 	else
 		accelBtn.Visible = false
@@ -466,10 +467,6 @@ end
 RunService.Heartbeat:Connect(updatePhysics)
 
 -- ======== SISTEMA DE ACELERAÇÃO COM TRANSIÇÃO SUAVE ========
--- Recebe uma direção desejada: 1 = frente, -1 = ré, 0 = frear
--- Se a direção for oposta à velocidade atual, primeiro freia até 0
--- e depois acelera na nova direção.
-
 local accelTask = nil
 
 local function stopAllLoops()
@@ -481,13 +478,11 @@ local function stopAllLoops()
 end
 
 local function setDesiredDirection(dir)
-	-- dir: 1 (frente), -1 (ré), 0 (neutro)
 	desiredDirection = dir
 
 	stopAllLoops()
 
 	if dir == 0 then
-		-- Só freia até 0
 		if math.abs(currentSpeed) > 0 then
 			isBraking = true
 			brakeLoop = task.spawn(function()
@@ -508,12 +503,9 @@ local function setDesiredDirection(dir)
 		return
 	end
 
-	-- dir == 1 ou -1
-	-- Se a velocidade atual está no sentido OPOSTO, primeiro freia até 0
 	local speedSign = currentSpeed > 0 and 1 or (currentSpeed < 0 and -1 or 0)
 
 	if speedSign ~= 0 and speedSign ~= dir then
-		-- Transição: freia até 0, depois acelera na direção desejada
 		isBraking = true
 		brakeLoop = task.spawn(function()
 			while math.abs(currentSpeed) > 0 do
@@ -529,7 +521,6 @@ local function setDesiredDirection(dir)
 			currentSpeed = 0
 			isBraking = false
 
-			-- Agora acelera na direção desejada (se ainda for a mesma)
 			if desiredDirection == dir then
 				isAccelerating = true
 				if currentSpeed == 0 then
@@ -551,7 +542,6 @@ local function setDesiredDirection(dir)
 			end
 		end)
 	else
-		-- Mesma direção ou velocidade zero: acelera direto
 		isAccelerating = true
 		if currentSpeed == 0 then
 			currentSpeed = launchIncrement * 2 * dir
@@ -951,7 +941,6 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 
-	-- Prioridade: reverseBtn (ré manual) > accelBtn (frente) > acelerador nativo do jogo
 	local touchReverse = false
 	local touchAccelBtn = false
 	local touchNativeAccel = false
@@ -973,13 +962,10 @@ RunService.RenderStepped:Connect(function()
 	local newDir = 0
 
 	if touchReverse then
-		-- Botão de ré manual: sempre dá ré
 		newDir = -1
 	elseif touchAccelBtn then
-		-- Botão redondo de acelerar: sempre acelera pra frente
 		newDir = 1
 	elseif touchNativeAccel then
-		-- Acelerador nativo do jogo: obedece reverseOn
 		newDir = reverseOn and -1 or 1
 	end
 
@@ -1003,7 +989,7 @@ onOffBtn.MouseButton1Click:Connect(function()
 	local seat = getSeat()
 	if seat and seat:IsA("VehicleSeat") then
 		accelBtn.Visible = accelOn and accelBtnVisible
-		reverseBtn.Visible = accelOn and accelBtnVisible
+		reverseBtn.Visible = accelOn and reverseBtnVisible
 	else
 		accelBtn.Visible = false
 		reverseBtn.Visible = false
@@ -1017,24 +1003,29 @@ end)
 
 toggleAccelBtn.MouseButton1Click:Connect(function()
 	accelBtnVisible = not accelBtnVisible
-	toggleAccelBtn.Text = accelBtnVisible and "🔴 Botão Redondo: ON" or "🔴 Botão Redondo: OFF"
+	toggleAccelBtn.Text = accelBtnVisible and "🔴 Botão Acelerar: ON" or "🔴 Botão Acelerar: OFF"
 	toggleAccelBtn.BackgroundColor3 = accelBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
 
 	local seat = getSeat()
 	if seat and seat:IsA("VehicleSeat") and accelOn and accelBtnVisible then
 		accelBtn.Visible = true
-		reverseBtn.Visible = true
 	else
 		accelBtn.Visible = false
-		reverseBtn.Visible = false
 	end
 	saveAll()
 end)
 
-reverseToggleBtn.MouseButton1Click:Connect(function()
-	reverseOn = not reverseOn
-	reverseToggleBtn.Text = reverseOn and "⬅️ RÉ (Acelerador do Jogo): ON" or "⬅️ RÉ (Acelerador do Jogo): OFF"
-	reverseToggleBtn.BackgroundColor3 = reverseOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
+toggleReverseBtn.MouseButton1Click:Connect(function()
+	reverseBtnVisible = not reverseBtnVisible
+	toggleReverseBtn.Text = reverseBtnVisible and "⬅️ Botão Ré: ON" or "⬅️ Botão Ré: OFF"
+	toggleReverseBtn.BackgroundColor3 = reverseBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
+
+	local seat = getSeat()
+	if seat and seat:IsA("VehicleSeat") and accelOn and reverseBtnVisible then
+		reverseBtn.Visible = true
+	else
+		reverseBtn.Visible = false
+	end
 	saveAll()
 end)
 

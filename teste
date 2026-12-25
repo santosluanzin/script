@@ -22,6 +22,7 @@ local saveAll -- forward decl
 -- ======== VARIÁVEIS ========
 local accelOn = savedData.accelOn == nil and true or savedData.accelOn
 local lockedAccel = savedData.lockedAccel == true
+local accelBtnVisible = savedData.accelBtnVisible == nil and true or savedData.accelBtnVisible
 
 local currentSpeed = 0
 local targetSpeed = 0
@@ -121,6 +122,12 @@ minimizeBtn.LayoutOrder = 1
 
 local onOffBtn = makeButton(menu, "OnOffButton", accelOn and "ON" or "OFF", accelOn and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0), UDim2.new(1, 0, 0, 35))
 onOffBtn.LayoutOrder = 2
+
+local toggleAccelBtn = makeButton(menu, "ToggleAccelBtn",
+	accelBtnVisible and "🔴 Botão Redondo: ON" or "🔴 Botão Redondo: OFF",
+	accelBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0),
+	UDim2.new(1, 0, 0, 35))
+toggleAccelBtn.LayoutOrder = 2.5
 
 local lockBtn = makeButton(menu, "LockButton", lockedAccel and "🔒 Acel. Travado" or "🔓 Acel. Livre", lockedAccel and Color3.fromRGB(200,50,50) or Color3.fromRGB(50,120,200), UDim2.new(1, 0, 0, 35))
 lockBtn.LayoutOrder = 3
@@ -319,6 +326,7 @@ saveAll = function()
 		brakeRatePerSec = brakeRatePerSec,
 		accelOn = accelOn,
 		lockedAccel = lockedAccel,
+		accelBtnVisible = accelBtnVisible,
 		accelBtnSize = accelBtnSize,
 		accelBtnPosXOff = accelBtn.Position.X.Offset,
 		accelBtnPosYOff = accelBtn.Position.Y.Offset,
@@ -371,7 +379,7 @@ local function updatePhysics()
 	local seat = getSeat()
 
 	if seat and seat:IsA("VehicleSeat") and seat.Parent then
-		if accelOn then accelBtn.Visible = true end
+		if accelOn and accelBtnVisible then accelBtn.Visible = true else accelBtn.Visible = false end
 		if wheelieVisible then wheelieBtn.Visible = true end
 	else
 		accelBtn.Visible = false
@@ -699,8 +707,7 @@ local function getNativeAccelButtons()
 		end
 	end
 
-	-- Botões do próprio jogo (fora do TouchGui) — muitos jogos criam
-	-- um botão de acelerar custom no PlayerGui
+	-- Botões do próprio jogo (fora do TouchGui)
 	for _, pg in ipairs(player.PlayerGui:GetChildren()) do
 		if pg ~= gui and pg.Name ~= "TouchGui" then
 			for _, desc in ipairs(pg:GetDescendants()) do
@@ -834,13 +841,27 @@ onOffBtn.MouseButton1Click:Connect(function()
 
 	local seat = getSeat()
 	if seat and seat:IsA("VehicleSeat") then
-		accelBtn.Visible = accelOn
+		accelBtn.Visible = accelOn and accelBtnVisible
 	else
 		accelBtn.Visible = false
 	end
 
 	if accelOn then
 		accelBtn.Position = UDim2.fromOffset(savedAccelPosX, savedAccelPosY)
+	end
+	saveAll()
+end)
+
+toggleAccelBtn.MouseButton1Click:Connect(function()
+	accelBtnVisible = not accelBtnVisible
+	toggleAccelBtn.Text = accelBtnVisible and "🔴 Botão Redondo: ON" or "🔴 Botão Redondo: OFF"
+	toggleAccelBtn.BackgroundColor3 = accelBtnVisible and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
+
+	local seat = getSeat()
+	if seat and seat:IsA("VehicleSeat") and accelOn and accelBtnVisible then
+		accelBtn.Visible = true
+	else
+		accelBtn.Visible = false
 	end
 	saveAll()
 end)

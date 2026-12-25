@@ -37,6 +37,7 @@ local desiredDirection = 0
 
 local launchIncrement = savedData.launchIncrement or 5
 local maxSpeedLimit = savedData.maxSpeedLimit or 100
+local maxReverseSpeed = savedData.maxReverseSpeed or 50
 local brakeAmount = savedData.brakeAmount or 5
 local brakeSpeed = savedData.brakeSpeed or 0.1
 local stepTime = 0.15
@@ -100,7 +101,7 @@ menu.Position = UDim2.fromOffset(
 menu.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
 menu.BorderSizePixel = 0
 menu.ZIndex = 5
-menu.CanvasSize = UDim2.new(0, 0, 0, 1000)
+menu.CanvasSize = UDim2.new(0, 0, 0, 1050)
 menu.ScrollBarThickness = 6
 menu.Parent = gui
 
@@ -167,6 +168,19 @@ maxSpeedInput.BorderSizePixel = 0
 maxSpeedInput.LayoutOrder = 5
 maxSpeedInput.Parent = menu
 local cMS = Instance.new("UICorner"); cMS.CornerRadius = UDim.new(0.15, 0); cMS.Parent = maxSpeedInput
+
+local maxReverseInput = Instance.new("TextBox")
+maxReverseInput.Name = "MaxReverseInput"
+maxReverseInput.Text = tostring(maxReverseSpeed)
+maxReverseInput.Size = UDim2.new(1, 0, 0, 28)
+maxReverseInput.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+maxReverseInput.TextColor3 = Color3.new(1,1,1)
+maxReverseInput.TextScaled = true
+maxReverseInput.Font = Enum.Font.Gotham
+maxReverseInput.BorderSizePixel = 0
+maxReverseInput.LayoutOrder = 5.5
+maxReverseInput.Parent = menu
+local cMR = Instance.new("UICorner"); cMR.CornerRadius = UDim.new(0.15, 0); cMR.Parent = maxReverseInput
 
 local brakeInput = Instance.new("TextBox")
 brakeInput.Name = "BrakeInput"
@@ -350,6 +364,7 @@ saveAll = function()
 	local data = {
 		launchIncrement = launchIncrement,
 		maxSpeedLimit = maxSpeedLimit,
+		maxReverseSpeed = maxReverseSpeed,
 		brakeAmount = brakeAmount,
 		brakeSpeed = brakeSpeed,
 		brakeRatePerSec = brakeRatePerSec,
@@ -533,7 +548,7 @@ local function setDesiredDirection(dir)
 						if dir == 1 then
 							if currentSpeed > maxSpeedLimit then currentSpeed = maxSpeedLimit end
 						else
-							if currentSpeed < -maxSpeedLimit then currentSpeed = -maxSpeedLimit end
+							if currentSpeed < -maxReverseSpeed then currentSpeed = -maxReverseSpeed end
 						end
 						targetSpeed = currentSpeed
 						task.wait(stepTime * 0.6)
@@ -553,7 +568,7 @@ local function setDesiredDirection(dir)
 				if dir == 1 then
 					if currentSpeed > maxSpeedLimit then currentSpeed = maxSpeedLimit end
 				else
-					if currentSpeed < -maxSpeedLimit then currentSpeed = -maxSpeedLimit end
+					if currentSpeed < -maxReverseSpeed then currentSpeed = -maxReverseSpeed end
 				end
 				targetSpeed = currentSpeed
 				task.wait(stepTime * 0.6)
@@ -571,6 +586,11 @@ end)
 maxSpeedInput.FocusLost:Connect(function()
 	local num = tonumber(maxSpeedInput.Text)
 	if num and num > 0 then maxSpeedLimit = num; saveAll() end
+end)
+
+maxReverseInput.FocusLost:Connect(function()
+	local num = tonumber(maxReverseInput.Text)
+	if num and num > 0 then maxReverseSpeed = num; saveAll() end
 end)
 
 brakeInput.FocusLost:Connect(function()
